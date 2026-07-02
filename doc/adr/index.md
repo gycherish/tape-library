@@ -5,4 +5,6 @@
 ```{toctree}
 :maxdepth: 1
 
+0001-scsi-passthrough
+0002-async-model
 ```
