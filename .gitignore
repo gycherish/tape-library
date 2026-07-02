@@ -1,0 +1,9 @@
+.cache
+.claude
+.codex
+.vscode
+.xmake
+.pixi
+build
+install
+__pycache__
