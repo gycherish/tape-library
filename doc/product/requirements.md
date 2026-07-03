@@ -50,8 +50,8 @@
 
 ### M5 错误与日志模型
 
-- 结构化错误类型: 携带 sense key / ASC / ASCQ、SCSI status、errno、错误分类(可重试、介质错误、硬件错误、非法请求、未就绪等)与可读描述。
-- 对外返回值使用 std::expected<T, error>; 调度层 sender 的错误通道只承载框架级失败, 业务错误一律走 expected 通道。
+- 错误模型基于标准 <system_error>, 全库统一一个对外错误码枚举(单一 error_category): SCSI sense、状态字节与系统错误由内部映射归纳到该枚举; 原始 sense 三元组由失败现场日志记录, 不进错误对象。
+- 对外返回值使用 std::expected<T, std::error_code>; 调度层 sender 的错误通道只承载框架级失败, 业务错误一律走 expected 通道。
 - 信息性 sense 不作为错误: filemark、setmark、EOM、EOD 是磁带正常控制流信号, 作为读写结果的组成部分返回(如 read 结果携带 bytes、hit_filemark、hit_eom 字段)。
 - 日志使用 spdlog; debug 级别下输出 CDB 与 sense 的十六进制转储。
 

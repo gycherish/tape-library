@@ -1,0 +1,7 @@
+target("tltest")
+    set_kind("binary")
+    set_default(false)
+    add_deps("tl")
+    add_packages("catch2")
+    add_files("*.cpp")
+    add_tests("default")

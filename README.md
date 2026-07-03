@@ -1,31 +1,40 @@
-# cpp-template-for-ai
+# tape-library
 
-面向 AI Agent 协作的现代 C++23 项目模板: 预置异步技术栈、自动化文档与统一工程规范, 让人与 AI 工具在同一套约定下高效开发。
+面向磁带库的 C++23 管理与读写库: 在块级/SCSI 命令层封装磁带驱动器(tape drive)与换带机(medium changer)的读写、定位、盘点与搬带原语, 供上层应用构建归档、索引或 LTFS 等方案。
 
-## 特性
+> 早期开发中。当前已落地构建骨架与统一错误模型; 传输、协议、设备与调度各层正按需求逐步实现。范围与设计以 [doc/](doc/) 下的正式文档为准。
 
-- **C++23**, 严格遵循 [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines), 优先 Ranges 与 `std::filesystem`
-- **异步架构**: [stdexec](https://github.com/nvidia/stdexec) 任务编排 + [asio](https://think-async.com/Asio/) 异步 IO, 以协程表达并满足结构化并发
-- **构建系统**: [xmake](https://xmake.io/), C++ 依赖经 xrepo 自动管理
-- **文档工具链**: Sphinx + MyST(Markdown) + Breathe + Doxygen, 由 [pixi](https://pixi.sh/) 管理; 支持多版本站点与精排 PDF
-- **工程规范**: `.clang-format`/`.editorconfig` 固化代码风格, Conventional Commits + SemVer
-- **AI 协作**: [CLAUDE.md](CLAUDE.md) 为权威开发指令, [AGENTS.md](AGENTS.md) 作为各 AI 工具的中性入口
+## 能力范围
+
+- **驱动器读写**: 变长/定长块读写、filemark/setmark、SPACE 相对定位与 LOCATE 绝对定位、READ POSITION、装卸带、分区格式化、MAM 与日志诊断
+- **换带机控制**: READ ELEMENT STATUS 盘点(存储槽/驱动器/导入导出口/机械臂)、MOVE MEDIUM 搬带、条码识别、导入导出口管理
+- **设备发现与拓扑**: 枚举系统 SCSI 设备并经 DVCID 建立"磁带库 → 驱动器"归属关系
+- **明确不含**: 归档/卷格式(tar、索引、LTFS 卷布局)由应用层负责; 跨进程仲裁留作后续可选层
+
+## 设计要点
+
+- **原生 SCSI 直通**: Linux 首发走 SG_IO, Windows 走 SPTI, 由平台在编译期选择实现([ADR-0001](doc/adr/0001-scsi-passthrough.md))
+- **同步/异步双模式**: 设备层为纯阻塞 API 可直接调用; 并发场景经库内调度层投递操作闭包, 取回 [stdexec](https://github.com/nvidia/stdexec) sender 并可 co_await([ADR-0002](doc/adr/0002-async-model.md))
+- **统一错误码**: 全库单一 `tl::error_code`(基于 `<system_error>`), 以 `std::expected` 返回
+- **跨平台**: Linux 优先, 接口抽象以便 Windows 跟进; 严格遵循 [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines)
 
 ## 目录结构
 
 | 目录 | 用途 |
 |------|------|
-| `include/<project-name>/` | 公共头文件 |
+| `include/tl/` | 公共头文件(命名空间 `tl`) |
 | `src/` | 源文件与私有头文件 |
-| `tests/` | 测试 |
+| `tests/` | 测试(catch2; 集成测试依赖 mhvtl 虚拟磁带库) |
+| `tools/` | 命令行工具 `tlctl` |
 | `examples/` | 示例程序 |
 | `doc/` | 文档源(产品/需求/设计/决策/手册/开发/API) |
 
 ## 环境要求
 
-- [xmake](https://xmake.io/) ≥ 3.0 —— 构建并自动拉取 C++ 依赖
+- [xmake](https://xmake.io/) ≥ 3.0 —— 构建并经 xrepo 自动拉取 C++ 依赖
+- C++23 编译器 —— MSVC、GCC/MinGW 或 Clang
+- [mhvtl](https://github.com/markh794/mhvtl) —— 运行集成测试所需的虚拟磁带库(Linux; 无硬件时使用)
 - [pixi](https://pixi.sh/) —— 文档工具链(不构建文档可不装)
-- 系统 TeX 发行版 —— 仅 `xmake doc-pdf` 生成 PDF 时需要(Linux 用 TeX Live, Windows 用 MiKTeX)
 
 ## 快速开始
 
@@ -36,6 +45,14 @@ xmake f -m debug      # 配置(开发期使用 Debug)
 xmake build           # 编译
 xmake test            # 运行测试
 ```
+
+MinGW 工具链示例(需 C++23 的较新版本):
+
+```
+xmake f -p mingw --sdk="C:\msys64\mingw64" -m debug
+```
+
+> 首次从源码编译 CMake 依赖(如 catch2)时, 需保证 MinGW 的 `bin` 目录在 `PATH` 上(或直接在 MSYS2 MinGW64 终端内构建); 依赖编入缓存后即可在普通终端复用。
 
 ### 文档
 
