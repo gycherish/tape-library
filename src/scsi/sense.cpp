@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <span>
 
+#include "tl/scsi/endian.hpp"
+
 namespace tl::scsi {
 namespace {
 
@@ -52,19 +54,6 @@ inline constexpr std::size_t information_body_offset = 2; ///< info field start 
 
 inline constexpr std::size_t u32_size = 4;
 
-std::uint8_t octet(std::span<const std::byte> raw, std::size_t offset) noexcept {
-    return std::to_integer<std::uint8_t>(raw[offset]);
-}
-
-/// Read the low 32 bits of a big-endian field of u32_size bytes at offset.
-std::uint32_t read_be32(std::span<const std::byte> raw, std::size_t offset) noexcept {
-    std::uint32_t value{};
-    for (std::size_t i = 0; i < u32_size; ++i) {
-        value = (value << 8) | octet(raw, offset + i);
-    }
-    return value;
-}
-
 bool is_end_of_data(const sense_data& sense) noexcept {
     return sense.key == sense_key::blank_check
         || (sense.asc == asc_no_additional_sense && sense.ascq == ascq_end_of_data);
@@ -78,18 +67,18 @@ sense_data parse_fixed(std::span<const std::byte> raw, std::uint8_t response) no
     sense.valid = true;
     sense.response_code = response;
 
-    const std::uint8_t flags = octet(raw, fixed_flags_offset);
+    const std::uint8_t flags = read_u8(raw, fixed_flags_offset);
     sense.filemark = (flags & filemark_mask) != 0;
     sense.eom = (flags & eom_mask) != 0;
     sense.ili = (flags & ili_mask) != 0;
     sense.key = static_cast<sense_key>(flags & sense_key_mask);
-    sense.information = read_be32(raw, fixed_information_offset);
+    sense.information = read_be<std::uint32_t>(raw, fixed_information_offset);
 
     if (raw.size() > fixed_asc_offset) {
-        sense.asc = octet(raw, fixed_asc_offset);
+        sense.asc = read_u8(raw, fixed_asc_offset);
     }
     if (raw.size() > fixed_ascq_offset) {
-        sense.ascq = octet(raw, fixed_ascq_offset);
+        sense.ascq = read_u8(raw, fixed_ascq_offset);
     }
     sense.eod = is_end_of_data(sense);
     return sense;
@@ -98,7 +87,7 @@ sense_data parse_fixed(std::span<const std::byte> raw, std::uint8_t response) no
 void apply_descriptor(sense_data& sense, std::uint8_t type, std::uint8_t body_length,
     std::span<const std::byte> body) noexcept {
     if (type == stream_descriptor_type && body_length >= stream_descriptor_min_body) {
-        const std::uint8_t flags = octet(body, stream_flags_offset);
+        const std::uint8_t flags = read_u8(body, stream_flags_offset);
         sense.filemark = (flags & filemark_mask) != 0;
         sense.eom = (flags & eom_mask) != 0;
         sense.ili = (flags & ili_mask) != 0;
@@ -108,7 +97,7 @@ void apply_descriptor(sense_data& sense, std::uint8_t type, std::uint8_t body_le
         // Keep the low 32 bits of the 8-byte big-endian INFORMATION field.
         const std::size_t low_offset =
             information_body_offset + (information_field_size - u32_size);
-        sense.information = read_be32(body, low_offset);
+        sense.information = read_be<std::uint32_t>(body, low_offset);
     }
 }
 
@@ -119,14 +108,14 @@ sense_data parse_descriptor(std::span<const std::byte> raw, std::uint8_t respons
     }
     sense.valid = true;
     sense.response_code = response;
-    sense.key = static_cast<sense_key>(octet(raw, descriptor_key_offset) & sense_key_mask);
-    sense.asc = octet(raw, descriptor_asc_offset);
-    sense.ascq = octet(raw, descriptor_ascq_offset);
+    sense.key = static_cast<sense_key>(read_u8(raw, descriptor_key_offset) & sense_key_mask);
+    sense.asc = read_u8(raw, descriptor_asc_offset);
+    sense.ascq = read_u8(raw, descriptor_ascq_offset);
 
     std::size_t offset = descriptor_list_offset;
     while (offset + descriptor_type_size <= raw.size()) {
-        const std::uint8_t type = octet(raw, offset);
-        const std::uint8_t body_length = octet(raw, offset + 1);
+        const std::uint8_t type = read_u8(raw, offset);
+        const std::uint8_t body_length = read_u8(raw, offset + 1);
         const std::size_t body_start = offset + descriptor_type_size;
         if (body_start + body_length > raw.size()) {
             break; // truncated descriptor
@@ -144,7 +133,7 @@ sense_data parse_sense(std::span<const std::byte> raw) noexcept {
     if (raw.empty()) {
         return {};
     }
-    const std::uint8_t response = octet(raw, 0) & response_code_mask;
+    const std::uint8_t response = read_u8(raw, 0) & response_code_mask;
     switch (response) {
     case response_fixed_current:
     case response_fixed_deferred:
