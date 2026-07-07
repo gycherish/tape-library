@@ -14,8 +14,21 @@ public:
     std::string message(int code) const override {
         switch (static_cast<error_code>(code)) {
         case error_code::success: return "success";
-        default: return "unknown error";
+        case error_code::timeout: return "operation timed out";
+        case error_code::no_device: return "no such device";
+        case error_code::access_denied: return "access denied";
+        case error_code::not_ready: return "device not ready";
+        case error_code::no_medium: return "no medium present";
+        case error_code::medium_error: return "medium error";
+        case error_code::write_protected: return "medium is write protected";
+        case error_code::hardware_error: return "hardware error";
+        case error_code::illegal_request: return "illegal request";
+        case error_code::unit_attention: return "unit attention";
+        case error_code::aborted: return "command aborted";
+        case error_code::busy: return "device busy";
+        case error_code::reservation_conflict: return "reservation conflict";
         }
+        return "unknown error";
     }
 };
 
