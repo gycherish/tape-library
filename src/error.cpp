@@ -14,7 +14,6 @@ public:
     std::string message(int code) const override {
         switch (static_cast<error_code>(code)) {
         case error_code::success: return "success";
-        case error_code::unknown: 
         default: return "unknown error";
         }
     }

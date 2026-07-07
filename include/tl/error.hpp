@@ -9,7 +9,6 @@ namespace tl {
 /// them; the library keeps no speculative error taxonomy.
 enum class error_code {
     success = 0,
-    unknown = 1,
 };
 
 const std::error_category& error_category() noexcept;
