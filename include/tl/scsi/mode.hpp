@@ -1,0 +1,34 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+namespace tl::scsi {
+
+/// Essentials from the MODE SENSE parameter header and its block descriptor.
+struct mode_parameters {
+    bool valid{}; ///< true when a parameter header was present
+    bool write_protected{}; ///< device-specific byte, WP bit
+    std::uint8_t density_code{}; ///< block descriptor density code (identifies the medium)
+    std::uint32_t block_length{}; ///< block descriptor block length; 0 == variable-length records
+};
+
+/// Build a MODE SENSE(6) CDB for `page_code` (0x3F requests all pages)
+/// requesting `allocation_length` bytes, block descriptors included.
+std::array<std::byte, 6> build_mode_sense(
+    std::uint8_t page_code, std::uint8_t allocation_length) noexcept;
+
+/// Build a MODE SELECT(6) CDB carrying a `parameter_length`-byte parameter list.
+std::array<std::byte, 6> build_mode_select(std::uint8_t parameter_length) noexcept;
+
+/// Parse the MODE SENSE(6) parameter header and its block descriptor when
+/// present. A buffer too short for the 4-byte header yields valid == false.
+mode_parameters parse_mode_parameters(std::span<const std::byte> raw) noexcept;
+
+/// Build a MODE SELECT parameter list (4-byte header + 8-byte block descriptor)
+/// that sets the record length to `block_length` (0 selects variable-length).
+std::array<std::byte, 12> build_block_length_parameters(std::uint32_t block_length) noexcept;
+
+} // namespace tl::scsi
