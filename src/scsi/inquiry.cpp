@@ -3,7 +3,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <ranges>
 #include <span>
 #include <string>
 
@@ -42,16 +41,6 @@ inline constexpr std::size_t vpd_page_code_offset = 1;
 inline constexpr std::size_t vpd_page_length_offset = 2;
 inline constexpr std::size_t vpd_contents_offset = 4;
 
-/// Copy an ASCII field, dropping trailing space and NUL padding.
-std::string trimmed_ascii(std::span<const std::byte> field) {
-    constexpr auto is_padding = [](char c) { return c == ' ' || c == '\0'; };
-    return field
-        | std::views::transform(
-            [](std::byte b) { return static_cast<char>(std::to_integer<unsigned char>(b)); })
-        | std::views::reverse | std::views::drop_while(is_padding) | std::views::reverse
-        | std::ranges::to<std::string>();
-}
-
 std::array<std::byte, 6> build_cdb(
     std::uint8_t evpd, std::uint8_t page, std::uint16_t allocation_length) noexcept {
     std::array<std::byte, 6> cdb{};
@@ -86,9 +75,9 @@ inquiry_data parse_inquiry(std::span<const std::byte> raw) {
     data.removable = (read_u8(raw, flags_offset) & removable_mask) != 0;
 
     if (raw.size() >= inquiry_full_length) {
-        data.vendor = trimmed_ascii(raw.subspan(vendor_offset, vendor_length));
-        data.product = trimmed_ascii(raw.subspan(product_offset, product_length));
-        data.revision = trimmed_ascii(raw.subspan(revision_offset, revision_length));
+        data.vendor = read_ascii(raw.subspan(vendor_offset, vendor_length));
+        data.product = read_ascii(raw.subspan(product_offset, product_length));
+        data.revision = read_ascii(raw.subspan(revision_offset, revision_length));
     }
     return data;
 }
@@ -101,7 +90,7 @@ std::string parse_unit_serial(std::span<const std::byte> raw) {
     const std::size_t declared = read_be<std::uint16_t>(raw, vpd_page_length_offset);
     const std::size_t available = raw.size() - vpd_contents_offset;
     const std::size_t length = declared < available ? declared : available;
-    return trimmed_ascii(raw.subspan(vpd_contents_offset, length));
+    return read_ascii(raw.subspan(vpd_contents_offset, length));
 }
 
 } // namespace tl::scsi
