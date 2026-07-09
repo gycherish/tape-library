@@ -29,6 +29,19 @@ inline constexpr std::size_t block_descriptor_length = 8;
 inline constexpr std::size_t density_code_offset = 0; // within the descriptor
 inline constexpr std::size_t block_length_offset = 5; // within the descriptor
 
+// Mode page header: page code in the low 6 bits of byte 0, length in byte 1.
+inline constexpr std::uint8_t page_code_mask = 0x3F;
+inline constexpr std::size_t page_length_offset = 1;
+inline constexpr std::size_t page_header_length = 2;
+
+// Data compression page (0x0F): DCE (enable) in byte 2 bit 7, DDE (decompress)
+// in byte 3 bit 7; total page length 16 bytes.
+inline constexpr std::size_t compression_page_length = 14; // excludes the 2-byte header
+inline constexpr std::size_t compression_flags_offset = 2; // within the page
+inline constexpr std::size_t decompress_flags_offset = 3;
+inline constexpr std::uint8_t compression_enable_bit = 0x80; // DCE
+inline constexpr std::uint8_t decompress_enable_bit = 0x80; // DDE
+
 } // namespace
 
 std::array<std::byte, 6> build_mode_sense(
@@ -74,6 +87,35 @@ std::array<std::byte, 12> build_block_length_parameters(std::uint32_t block_leng
     params[bl] = std::byte{static_cast<std::uint8_t>((block_length >> 16) & 0xFF)};
     params[bl + 1] = std::byte{static_cast<std::uint8_t>((block_length >> 8) & 0xFF)};
     params[bl + 2] = std::byte{static_cast<std::uint8_t>(block_length & 0xFF)};
+    return params;
+}
+
+bool parse_compression_enabled(std::span<const std::byte> raw) noexcept {
+    if (raw.size() < header_length) {
+        return false;
+    }
+    std::size_t offset = header_length + read_u8(raw, block_descriptor_length_offset);
+    while (offset + page_header_length <= raw.size()) {
+        const std::uint8_t code = read_u8(raw, offset) & page_code_mask;
+        const std::size_t length = read_u8(raw, offset + page_length_offset);
+        if (code == mode_page_compression && offset + compression_flags_offset < raw.size()) {
+            return (read_u8(raw, offset + compression_flags_offset) & compression_enable_bit) != 0;
+        }
+        offset += page_header_length + length;
+    }
+    return false;
+}
+
+std::array<std::byte, 20> build_compression_parameters(bool enable) noexcept {
+    std::array<std::byte, 20> params{};
+    // Header with no block descriptor, then the data compression page.
+    const std::size_t page = header_length;
+    params[page] = std::byte{mode_page_compression};
+    params[page + page_length_offset] = std::byte{compression_page_length};
+    if (enable) {
+        params[page + compression_flags_offset] = std::byte{compression_enable_bit};
+        params[page + decompress_flags_offset] = std::byte{decompress_enable_bit};
+    }
     return params;
 }
 

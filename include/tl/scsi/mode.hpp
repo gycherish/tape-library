@@ -31,4 +31,15 @@ mode_parameters parse_mode_parameters(std::span<const std::byte> raw) noexcept;
 /// that sets the record length to `block_length` (0 selects variable-length).
 std::array<std::byte, 12> build_block_length_parameters(std::uint32_t block_length) noexcept;
 
+/// Data compression mode page code.
+inline constexpr std::uint8_t mode_page_compression = 0x0F;
+
+/// Whether hardware data compression is enabled, from a MODE SENSE buffer that
+/// includes the data compression page. False when the page is absent.
+bool parse_compression_enabled(std::span<const std::byte> raw) noexcept;
+
+/// Build a MODE SELECT parameter list (header + data compression page) that
+/// enables or disables hardware data compression.
+std::array<std::byte, 20> build_compression_parameters(bool enable) noexcept;
+
 } // namespace tl::scsi

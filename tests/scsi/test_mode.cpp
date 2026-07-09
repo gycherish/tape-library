@@ -61,3 +61,25 @@ TEST_CASE("build_block_length_parameters sets the block descriptor length",
     CHECK(fixed[10] == std::byte{0x04});
     CHECK(fixed[11] == std::byte{0x00});
 }
+
+TEST_CASE("compression page round-trips through build and parse", "[scsi][mode]")
+{
+    const auto on = tl::scsi::build_compression_parameters(true);
+    CHECK(on[4] == std::byte{0x0F}); // page code
+    CHECK(on[5] == std::byte{0x0E}); // page length
+    CHECK(on[6] == std::byte{0x80}); // DCE set
+
+    const auto off = tl::scsi::build_compression_parameters(false);
+    CHECK(off[6] == std::byte{0x00}); // DCE clear
+
+    // A MODE SENSE buffer: header (no block descriptor) + compression page with DCE.
+    const std::vector<std::byte> sense{
+        std::byte{0x13}, std::byte{0x00}, std::byte{0x00}, std::byte{0x00},
+        std::byte{0x0F}, std::byte{0x0E}, std::byte{0x80}, std::byte{0x80},
+        std::byte{0x00}, std::byte{0x00}, std::byte{0x00}, std::byte{0x00}};
+    CHECK(tl::scsi::parse_compression_enabled(sense));
+
+    const std::vector<std::byte> no_page{
+        std::byte{0x03}, std::byte{0x00}, std::byte{0x00}, std::byte{0x00}};
+    CHECK_FALSE(tl::scsi::parse_compression_enabled(no_page));
+}
