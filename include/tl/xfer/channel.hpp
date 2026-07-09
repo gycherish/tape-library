@@ -42,9 +42,9 @@ struct response {
 };
 
 /// A blocking passthrough command channel to one opened SCSI device node.
-/// Synchronous and coroutine-free by design (see ADR-0002): asynchrony is
-/// provided only by the scheduling layer, which wraps blocking calls on
-/// per-device worker threads. The platform implementation (Linux SG_IO /
+/// Synchronous and coroutine-free by design (see ADR-0002): asynchrony, when
+/// needed, is the application's concern, wrapping these blocking calls on its
+/// own threads. The platform implementation (Linux SG_IO /
 /// Windows SPTI) is selected at compile time inside the implementation file;
 /// the platform handle is held via pimpl, so this header carries no platform
 /// branch. The channel is not thread-safe: a single user must serialise calls,
