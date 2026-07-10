@@ -6,11 +6,12 @@ set_encodings("utf-8")
 set_warnings("all", "error")
 
 add_repositories("repo https://gitee.com/gycherish/xrepo.git")
-add_requires("catch2", "stdexec")
+add_requires("catch2", "stdexec", "argparse")
 
 add_rules("mode.debug", "mode.release")
 add_includedirs("include")
 
 includes("src")
 includes("tests")
+includes("tools")
 includes("doc")

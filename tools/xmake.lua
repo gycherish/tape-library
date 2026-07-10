@@ -1,0 +1,11 @@
+target("tlmt")
+    set_kind("binary")
+    add_deps("tl")
+    add_packages("argparse")
+    add_files("tlmt.cpp")
+
+target("tlmtx")
+    set_kind("binary")
+    add_deps("tl")
+    add_packages("argparse")
+    add_files("tlmtx.cpp")
