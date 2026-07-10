@@ -29,7 +29,11 @@ mode_parameters parse_mode_parameters(std::span<const std::byte> raw) noexcept;
 
 /// Build a MODE SELECT parameter list (4-byte header + 8-byte block descriptor)
 /// that sets the record length to `block_length` (0 selects variable-length).
-std::array<std::byte, 12> build_block_length_parameters(std::uint32_t block_length) noexcept;
+/// The block descriptor carries density and block length together, so the
+/// caller must pass the drive's current `density_code` (from MODE SENSE) to
+/// carry it back unchanged; sending 0 would reset the density.
+std::array<std::byte, 12> build_block_length_parameters(
+    std::uint8_t density_code, std::uint32_t block_length) noexcept;
 
 /// Data compression mode page code.
 inline constexpr std::uint8_t mode_page_compression = 0x0F;

@@ -77,12 +77,15 @@ mode_parameters parse_mode_parameters(std::span<const std::byte> raw) noexcept {
     return params;
 }
 
-std::array<std::byte, 12> build_block_length_parameters(std::uint32_t block_length) noexcept {
+std::array<std::byte, 12> build_block_length_parameters(
+    std::uint8_t density_code, std::uint32_t block_length) noexcept {
     std::array<std::byte, 12> params{};
     // Parameter header: reserved mode data length / medium type / device-specific,
     // then an 8-byte block descriptor.
     params[block_descriptor_length_offset] = std::byte{block_descriptor_length};
-    // Block descriptor: density 0 keeps the current density; set the block length.
+    // Block descriptor: carry back the current density (the descriptor sets density
+    // and block length together), then set the block length.
+    params[header_length + density_code_offset] = std::byte{density_code};
     const std::size_t bl = header_length + block_length_offset;
     params[bl] = std::byte{static_cast<std::uint8_t>((block_length >> 16) & 0xFF)};
     params[bl + 1] = std::byte{static_cast<std::uint8_t>((block_length >> 8) & 0xFF)};

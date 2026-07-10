@@ -50,13 +50,15 @@ TEST_CASE("parse_mode_parameters handles a missing block descriptor",
 TEST_CASE("build_block_length_parameters sets the block descriptor length",
     "[scsi][mode]")
 {
-    const auto params = tl::scsi::build_block_length_parameters(0); // variable
+    const auto params = tl::scsi::build_block_length_parameters(0x5E, 0); // variable
     CHECK(params[3] == std::byte{0x08}); // block descriptor length
+    CHECK(params[4] == std::byte{0x5E}); // density carried back unchanged
     CHECK(params[9] == std::byte{0x00}); // block length = 0
     CHECK(params[10] == std::byte{0x00});
     CHECK(params[11] == std::byte{0x00});
 
-    const auto fixed = tl::scsi::build_block_length_parameters(1024);
+    const auto fixed = tl::scsi::build_block_length_parameters(0x5E, 1024);
+    CHECK(fixed[4] == std::byte{0x5E}); // density preserved when changing block length
     CHECK(fixed[9] == std::byte{0x00}); // 1024 = 0x000400
     CHECK(fixed[10] == std::byte{0x04});
     CHECK(fixed[11] == std::byte{0x00});

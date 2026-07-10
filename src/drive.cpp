@@ -226,7 +226,15 @@ result<std::size_t> drive::get_block_size() const {
 }
 
 result<void> drive::set_block_size(std::size_t size) {
-    auto params = scsi::build_block_length_parameters(static_cast<std::uint32_t>(size));
+    // Read-modify-write: the MODE SELECT block descriptor sets density and block
+    // length together, so read the current density and carry it back unchanged;
+    // building a fresh descriptor would otherwise reset the medium density.
+    auto buf = impl_->mode_sense();
+    if (!buf) {
+        return std::unexpected(buf.error());
+    }
+    const std::uint8_t density = scsi::parse_mode_parameters(*buf).density_code;
+    auto params = scsi::build_block_length_parameters(density, static_cast<std::uint32_t>(size));
     const auto cdb = scsi::build_mode_select(static_cast<std::uint8_t>(params.size()));
     if (auto r = impl_->write_out(cdb, params); !r) {
         return r;
