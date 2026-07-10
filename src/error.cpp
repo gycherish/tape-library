@@ -17,6 +17,7 @@ public:
         case error_code::timeout: return "operation timed out";
         case error_code::no_device: return "no such device";
         case error_code::access_denied: return "access denied";
+        case error_code::device_type_mismatch: return "device type mismatch";
         case error_code::not_ready: return "device not ready";
         case error_code::no_medium: return "no medium present";
         case error_code::medium_error: return "medium error";

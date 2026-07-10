@@ -14,6 +14,7 @@ enum class error_code {
     timeout, ///< a command did not complete within its deadline
     no_device, ///< the target device node is absent
     access_denied, ///< the caller may not open or issue to the device
+    device_type_mismatch, ///< the device is not the kind expected (e.g. a changer, not a drive)
     not_ready, ///< device present but not ready (loading, spinning up)
     no_medium, ///< no medium is loaded
     medium_error, ///< unrecoverable read/write medium fault (incl. volume overflow)

@@ -103,6 +103,9 @@ result<drive> drive::open(const std::filesystem::path& node, int num) {
     if (!channel) {
         return std::unexpected(channel.error());
     }
+    if (auto ok = scsi::verify_device_type(*channel, scsi::device_type_tape); !ok) {
+        return std::unexpected(ok.error());
+    }
     drive d;
     d.impl_ = std::make_unique<impl>(std::move(*channel), num);
     if (auto size = d.get_block_size()) {

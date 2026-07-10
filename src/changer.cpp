@@ -94,6 +94,9 @@ result<changer> changer::open(const std::filesystem::path& node) {
     if (!channel) {
         return std::unexpected(channel.error());
     }
+    if (auto ok = scsi::verify_device_type(*channel, scsi::device_type_medium_changer); !ok) {
+        return std::unexpected(ok.error());
+    }
     changer c;
     c.impl_ = std::make_unique<impl>(std::move(*channel));
     if (auto r = c.impl_->read_geometry(); !r) {

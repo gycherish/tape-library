@@ -1,10 +1,14 @@
 #pragma once
 
+#include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <utility>
 
 #include "tl/error.hpp"
+#include "tl/scsi/inquiry.hpp"
 #include "tl/scsi/sense.hpp"
 #include "tl/xfer/channel.hpp"
 
@@ -41,6 +45,28 @@ inline result<command_outcome> execute(xfer::channel& channel, const xfer::comma
         return std::unexpected(make_error_code(ec));
     }
     return command_outcome{response->transferred, std::move(sense)};
+}
+
+/// Verify the device answers a standard INQUIRY with peripheral device type
+/// `expected` (e.g. device_type_tape). A cheap open-time guard so opening the
+/// wrong kind of device node fails early rather than silently. Returns
+/// error_code::device_type_mismatch when the type does not match.
+inline result<void> verify_device_type(xfer::channel& channel, std::uint8_t expected) {
+    std::array<std::byte, 96> buf{};
+    const auto cdb = build_inquiry(static_cast<std::uint16_t>(buf.size()));
+    const xfer::command cmd{.cdb = cdb,
+        .direction = xfer::data_direction::data_in,
+        .data = buf,
+        .timeout = std::chrono::seconds{30}};
+    auto out = execute(channel, cmd);
+    if (!out) {
+        return std::unexpected(out.error());
+    }
+    const inquiry_data info = parse_inquiry(std::span{buf}.first(out->transferred));
+    if (!info.valid || info.peripheral_device_type != expected) {
+        return std::unexpected(make_error_code(error_code::device_type_mismatch));
+    }
+    return {};
 }
 
 } // namespace tl::scsi
