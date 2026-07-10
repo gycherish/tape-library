@@ -1,7 +1,7 @@
 #include <cstdint>
 #include <catch2/catch_test_macros.hpp>
 #include "tl/error.hpp"
-#include "tl/scsi/classify.hpp"
+#include "tl/scsi/dispatch.hpp"
 #include "tl/scsi/sense.hpp"
 
 namespace {

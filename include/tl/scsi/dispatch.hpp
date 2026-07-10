@@ -1,21 +1,29 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 
 #include "tl/error.hpp"
-#include "tl/scsi/classify.hpp"
 #include "tl/scsi/sense.hpp"
 #include "tl/xfer/channel.hpp"
 
-namespace tl::device {
+namespace tl::scsi {
 
-/// Result of a command that the device accepted: how many bytes moved plus the
+/// Classify a completed SCSI command outcome into the library error code. Pure
+/// and hardware-free: it reads the status byte and, for a CHECK CONDITION, the
+/// parsed sense. GOOD/CONDITION MET and informational sense (NO SENSE, RECOVERED
+/// ERROR, BLANK CHECK/EOD, COMPLETED) classify as success; the device layer
+/// consumes informational conditions (filemark, EOM, EOD) as result fields
+/// rather than errors.
+error_code classify(std::uint8_t status, const sense_data& sense) noexcept;
+
+/// Result of a command the device accepted: how many bytes moved plus the
 /// parsed sense, whose informational bits (filemark, EOM, EOD) the device layer
 /// folds into read/write results.
 struct command_outcome {
     std::size_t transferred{};
-    scsi::sense_data sense;
+    sense_data sense;
 };
 
 /// Execute one command on `channel` and fold its outcome into the library error
@@ -27,12 +35,12 @@ inline result<command_outcome> execute(xfer::channel& channel, const xfer::comma
     if (!response) {
         return std::unexpected(response.error());
     }
-    scsi::sense_data sense = scsi::parse_sense(response->sense);
-    const error_code ec = scsi::classify(response->status, sense);
+    sense_data sense = parse_sense(response->sense);
+    const error_code ec = classify(response->status, sense);
     if (ec != error_code::success) {
         return std::unexpected(make_error_code(ec));
     }
     return command_outcome{response->transferred, std::move(sense)};
 }
 
-} // namespace tl::device
+} // namespace tl::scsi

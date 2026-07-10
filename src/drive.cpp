@@ -10,8 +10,8 @@
 #include <utility>
 #include <vector>
 
-#include "exec.hpp"
 #include "tl/scsi/commands.hpp"
+#include "tl/scsi/dispatch.hpp"
 #include "tl/scsi/mode.hpp"
 #include "tl/scsi/read_position.hpp"
 #include "tl/xfer/channel.hpp"
@@ -56,7 +56,7 @@ struct drive::impl {
     result<void> control(std::span<const std::byte> cdb, std::chrono::milliseconds timeout) {
         const xfer::command cmd{
             .cdb = cdb, .direction = xfer::data_direction::none, .data = {}, .timeout = timeout};
-        auto out = device::execute(channel, cmd);
+        auto out = scsi::execute(channel, cmd);
         if (!out) {
             return std::unexpected(out.error());
         }
@@ -69,7 +69,7 @@ struct drive::impl {
             .direction = xfer::data_direction::data_out,
             .data = data,
             .timeout = query_timeout};
-        auto out = device::execute(channel, cmd);
+        auto out = scsi::execute(channel, cmd);
         if (!out) {
             return std::unexpected(out.error());
         }
@@ -84,7 +84,7 @@ struct drive::impl {
             .direction = xfer::data_direction::data_in,
             .data = buf,
             .timeout = query_timeout};
-        auto out = device::execute(channel, cmd);
+        auto out = scsi::execute(channel, cmd);
         if (!out) {
             return std::unexpected(out.error());
         }
@@ -124,7 +124,7 @@ result<read_result> drive::read(std::span<std::byte> buffer) {
         .direction = xfer::data_direction::data_in,
         .data = buffer,
         .timeout = io_timeout};
-    auto out = device::execute(impl_->channel, cmd);
+    auto out = scsi::execute(impl_->channel, cmd);
     if (!out) {
         return std::unexpected(out.error());
     }
@@ -142,7 +142,7 @@ result<write_result> drive::write(std::span<const std::byte> data) {
         .direction = xfer::data_direction::data_out,
         .data = std::span<std::byte>{const_cast<std::byte*>(data.data()), data.size()},
         .timeout = io_timeout};
-    auto out = device::execute(impl_->channel, cmd);
+    auto out = scsi::execute(impl_->channel, cmd);
     if (!out) {
         return std::unexpected(out.error());
     }
@@ -239,7 +239,7 @@ result<position> drive::get_position() const {
         .direction = xfer::data_direction::data_in,
         .data = buf,
         .timeout = query_timeout};
-    auto out = device::execute(impl_->channel, cmd);
+    auto out = scsi::execute(impl_->channel, cmd);
     if (!out) {
         return std::unexpected(out.error());
     }
@@ -261,7 +261,7 @@ result<bool> drive::is_tape_loaded() const {
         .direction = xfer::data_direction::none,
         .data = {},
         .timeout = query_timeout};
-    auto out = device::execute(impl_->channel, cmd);
+    auto out = scsi::execute(impl_->channel, cmd);
     if (out) {
         return true;
     }
