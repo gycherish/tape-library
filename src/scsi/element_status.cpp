@@ -14,14 +14,14 @@ namespace {
 
 inline constexpr std::uint8_t opcode_read_element_status = 0xB8;
 inline constexpr std::uint8_t voltag_bit = 0x10; // CDB byte 1 bit 4
-inline constexpr std::uint8_t devid_bit = 0x02; // CDB byte 6 bit 1
+inline constexpr std::uint8_t devid_bit = 0x01; // CDB byte 6 bit 0
 inline constexpr std::uint8_t element_type_code_mask = 0x0F;
 inline constexpr std::uint8_t byte_shift = 8;
 inline constexpr std::uint32_t byte_mask = 0xFF;
 
 // READ ELEMENT STATUS CDB (SMC): element type + VOLTAG in byte 1, starting
 // address in 2..3, count in 4..5, flags (DVCID) in byte 6, allocation length in
-// 7..9.
+// 8..10.
 inline constexpr std::size_t cdb_address_offset = 2;
 inline constexpr std::size_t cdb_count_offset = 4;
 inline constexpr std::size_t cdb_flags_offset = 6;
