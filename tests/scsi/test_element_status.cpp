@@ -77,7 +77,7 @@ TEST_CASE("build_read_element_status encodes the CDB", "[scsi][element_status]")
     CHECK(cdb[1] == std::byte{0x10}); // VOLTAG set, element type 0
     CHECK(cdb[4] == std::byte{0x03}); // element count high (1000 = 0x03E8)
     CHECK(cdb[5] == std::byte{0xE8});
-    CHECK(cdb[6] == std::byte{0x02}); // DVCID set
+    CHECK(cdb[6] == std::byte{0x01}); // DVCID set (byte 6 bit 0)
     CHECK(cdb[7] == std::byte{0x00}); // allocation length (16384 = 0x004000)
     CHECK(cdb[8] == std::byte{0x40});
     CHECK(cdb[9] == std::byte{0x00});

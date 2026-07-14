@@ -21,7 +21,7 @@ inline constexpr std::uint32_t byte_mask = 0xFF;
 
 // READ ELEMENT STATUS CDB (SMC): element type + VOLTAG in byte 1, starting
 // address in 2..3, count in 4..5, flags (DVCID) in byte 6, allocation length in
-// 8..10.
+// 7..9.
 inline constexpr std::size_t cdb_address_offset = 2;
 inline constexpr std::size_t cdb_count_offset = 4;
 inline constexpr std::size_t cdb_flags_offset = 6;
