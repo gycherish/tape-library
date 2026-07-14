@@ -57,8 +57,11 @@ inline constexpr std::size_t volume_tag_length = 36;
 // Device identifier (DVCID) on a data-transfer descriptor, after the volume
 // tags: code set, identifier type, reserved, identifier length, identifier.
 inline constexpr std::size_t dvcid_header_length = 4;
+inline constexpr std::size_t dvcid_code_set_offset = 0;
+inline constexpr std::size_t dvcid_id_type_offset = 1;
 inline constexpr std::size_t dvcid_id_length_offset = 3;
 inline constexpr std::size_t dvcid_id_offset = 4;
+inline constexpr std::uint8_t designator_nibble_mask = 0x0F; // code set / type low nibble
 
 } // namespace
 
@@ -126,9 +129,17 @@ std::vector<element_status> parse_element_status(std::span<const std::byte> raw)
                 && descriptor_length >= tail + dvcid_header_length) {
                 const std::size_t dvcid = offset + tail;
                 const std::size_t id_length = read_u8(raw, dvcid + dvcid_id_length_offset);
-                if (tail + dvcid_header_length + id_length <= descriptor_length) {
-                    element.device_id =
-                        read_ascii(raw.subspan(dvcid + dvcid_id_offset, id_length));
+                if (id_length > 0 && tail + dvcid_header_length + id_length <= descriptor_length) {
+                    // Keep the designator verbatim (code set, type, raw bytes); the DVCID
+                    // may be an ASCII serial or a binary NAA/EUI-64, so it must not be
+                    // coerced to text here.
+                    const auto bytes = raw.subspan(dvcid + dvcid_id_offset, id_length);
+                    element.device_id = device_designator{
+                        .code_set = static_cast<std::uint8_t>(
+                            read_u8(raw, dvcid + dvcid_code_set_offset) & designator_nibble_mask),
+                        .designator_type = static_cast<std::uint8_t>(
+                            read_u8(raw, dvcid + dvcid_id_type_offset) & designator_nibble_mask),
+                        .id = {bytes.begin(), bytes.end()}};
                 }
             }
 

@@ -67,6 +67,14 @@ void append_dvcid(std::vector<std::byte>& out, std::string_view id) {
     append_ascii(out, id, id.size());
 }
 
+std::vector<std::byte> to_bytes(std::string_view text) {
+    std::vector<std::byte> out;
+    for (const char c : text) {
+        out.push_back(std::byte{static_cast<unsigned char>(c)});
+    }
+    return out;
+}
+
 } // namespace
 
 TEST_CASE("build_read_element_status encodes the CDB", "[scsi][element_status]")
@@ -99,7 +107,7 @@ TEST_CASE("parse_element_status reads storage slots with barcodes",
     CHECK(elements[0].address == 1000);
     CHECK(elements[0].full);
     CHECK(elements[0].barcode == "E01001L8");
-    CHECK(elements[0].device_id.empty());
+    CHECK_FALSE(elements[0].device_id.has_value());
     CHECK(elements[1].address == 1001);
     CHECK_FALSE(elements[1].full);
     CHECK(elements[1].barcode.empty());
@@ -122,7 +130,10 @@ TEST_CASE("parse_element_status reads a data-transfer element with DVCID",
     CHECK(elements[0].address == 500);
     CHECK(elements[0].full);
     CHECK(elements[0].barcode == "E01001L8");
-    CHECK(elements[0].device_id == "DRIVE_A1");
+    REQUIRE(elements[0].device_id.has_value());
+    CHECK(elements[0].device_id->code_set == 0x02); // ASCII
+    CHECK(elements[0].device_id->designator_type == 0x00); // vendor specific
+    CHECK(elements[0].device_id->id == to_bytes("DRIVE_A1"));
 }
 
 TEST_CASE("parse_element_status leaves device_id empty without DVCID",
@@ -138,7 +149,7 @@ TEST_CASE("parse_element_status leaves device_id empty without DVCID",
     const auto elements = tl::scsi::parse_element_status(raw);
     REQUIRE(elements.size() == 1);
     CHECK(elements[0].address == 500);
-    CHECK(elements[0].device_id.empty());
+    CHECK_FALSE(elements[0].device_id.has_value());
     CHECK(elements[0].barcode.empty());
 }
 

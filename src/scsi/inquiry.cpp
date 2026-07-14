@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "tl/scsi/endian.hpp"
 
@@ -40,6 +41,20 @@ inline constexpr std::size_t vpd_header_length = 4;
 inline constexpr std::size_t vpd_page_code_offset = 1;
 inline constexpr std::size_t vpd_page_length_offset = 2;
 inline constexpr std::size_t vpd_contents_offset = 4;
+
+// VPD 0x83 designation descriptor (SPC): byte 0 holds protocol id (7..4) and
+// code set (3..0); byte 1 holds PIV (7), association (5..4) and designator type
+// (3..0); byte 3 is the designator length; the designator follows from byte 4.
+inline constexpr std::size_t designator_header_length = 4;
+inline constexpr std::size_t designator_code_set_offset = 0;
+inline constexpr std::size_t designator_type_offset = 1;
+inline constexpr std::size_t designator_length_offset = 3;
+inline constexpr std::size_t designator_id_offset = 4;
+inline constexpr std::uint8_t designator_nibble_mask = 0x0F;
+inline constexpr std::uint8_t association_mask = 0x30; // byte 1, bits 5..4
+inline constexpr std::uint8_t association_shift = 4;
+inline constexpr std::uint8_t association_logical_unit = 0x00;
+inline constexpr std::uint8_t association_target_device = 0x02;
 
 std::array<std::byte, 6> build_cdb(
     std::uint8_t evpd, std::uint8_t page, std::uint16_t allocation_length) noexcept {
@@ -91,6 +106,41 @@ std::string parse_unit_serial(std::span<const std::byte> raw) {
     const std::size_t available = raw.size() - vpd_contents_offset;
     const std::size_t length = declared < available ? declared : available;
     return read_ascii(raw.subspan(vpd_contents_offset, length));
+}
+
+std::vector<device_designator> parse_device_identification(std::span<const std::byte> raw) {
+    std::vector<device_designator> designators;
+    if (raw.size() < vpd_header_length
+        || read_u8(raw, vpd_page_code_offset) != vpd_page_device_id) {
+        return designators;
+    }
+
+    const std::size_t declared = read_be<std::uint16_t>(raw, vpd_page_length_offset);
+    const std::size_t available = raw.size() - vpd_contents_offset;
+    const std::size_t list_end = vpd_contents_offset + (declared < available ? declared : available);
+
+    std::size_t offset = vpd_contents_offset;
+    while (offset + designator_header_length <= list_end) {
+        const std::uint8_t code_set =
+            read_u8(raw, offset + designator_code_set_offset) & designator_nibble_mask;
+        const std::uint8_t type_byte = read_u8(raw, offset + designator_type_offset);
+        const std::uint8_t association = (type_byte & association_mask) >> association_shift;
+        const std::size_t id_length = read_u8(raw, offset + designator_length_offset);
+        const std::size_t id_start = offset + designator_id_offset;
+        if (id_start + id_length > list_end) {
+            break; // truncated descriptor
+        }
+        // Keep only designators that name the device itself, not one of its ports.
+        if (association == association_logical_unit || association == association_target_device) {
+            const auto bytes = raw.subspan(id_start, id_length);
+            designators.push_back(device_designator{
+                .code_set = code_set,
+                .designator_type = static_cast<std::uint8_t>(type_byte & designator_nibble_mask),
+                .id = {bytes.begin(), bytes.end()}});
+        }
+        offset = id_start + id_length;
+    }
+    return designators;
 }
 
 } // namespace tl::scsi

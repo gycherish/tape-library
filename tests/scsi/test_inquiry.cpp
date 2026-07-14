@@ -105,3 +105,79 @@ TEST_CASE("parse_unit_serial rejects a wrong or truncated page", "[scsi][inquiry
         CHECK(tl::scsi::parse_unit_serial(buf).empty());
     }
 }
+
+TEST_CASE("parse_device_identification reads and filters VPD 0x83 designators",
+    "[scsi][inquiry]")
+{
+    std::vector<std::byte> buf;
+    const auto push = [&](std::uint8_t b) { buf.push_back(std::byte{b}); };
+    const auto push_ascii = [&](std::string_view s) {
+        for (const char c : s) {
+            push(static_cast<unsigned char>(c));
+        }
+    };
+    // Page header: peripheral type, page code 0x83, page length (patched below).
+    push(0x01);
+    push(0x83);
+    push(0x00);
+    push(0x00);
+    // Descriptor 1: T10 vendor ID (type 1), code set ASCII (2), association LU (0).
+    push(0x02); // protocol id 0, code set 2
+    push(0x01); // PIV 0, association 0, designator type 1
+    push(0x00); // reserved
+    push(0x0A); // designator length 10
+    push_ascii("IBM_TD8_A1");
+    // Descriptor 2: NAA (type 3), code set binary (1), association LU (0).
+    push(0x01);
+    push(0x03);
+    push(0x00);
+    push(0x08);
+    push(0x60);
+    push(0x00);
+    push(0x11);
+    push(0x22);
+    push(0x33);
+    push(0x44);
+    push(0x55);
+    push(0x66);
+    // Descriptor 3: a target-port designator (association 1) — must be dropped.
+    push(0x01);
+    push(0x13); // association 1, designator type 3
+    push(0x00);
+    push(0x08);
+    for (int i = 0; i < 8; ++i) {
+        push(0xEE);
+    }
+    // Patch the page length: the number of bytes after the 4-byte page header.
+    const auto page_length = static_cast<std::uint16_t>(buf.size() - 4);
+    buf[2] = std::byte{static_cast<std::uint8_t>(page_length >> 8)};
+    buf[3] = std::byte{static_cast<std::uint8_t>(page_length & 0xFF)};
+
+    const auto designators = tl::scsi::parse_device_identification(buf);
+
+    REQUIRE(designators.size() == 2); // the target-port designator is filtered out
+    CHECK(designators[0].code_set == tl::scsi::code_set_ascii);
+    CHECK(designators[0].designator_type == tl::scsi::designator_type_t10_vendor_id);
+    CHECK(designators[0].id.size() == 10);
+    CHECK(designators[1].code_set == tl::scsi::code_set_binary);
+    CHECK(designators[1].designator_type == tl::scsi::designator_type_naa);
+    CHECK(designators[1].id.size() == 8);
+    CHECK(designators[1].id.front() == std::byte{0x60});
+}
+
+TEST_CASE("parse_device_identification rejects a wrong page", "[scsi][inquiry]")
+{
+    const std::vector<std::byte> buf{
+        std::byte{0x01}, std::byte{0x80}, std::byte{0x00}, std::byte{0x00}};
+    CHECK(tl::scsi::parse_device_identification(buf).empty());
+}
+
+TEST_CASE("device_designator compares by all three fields", "[scsi][inquiry]")
+{
+    using tl::scsi::device_designator;
+    const device_designator a{0x02, 0x01, {std::byte{0x41}, std::byte{0x42}}};
+    CHECK(a == device_designator{0x02, 0x01, {std::byte{0x41}, std::byte{0x42}}});
+    CHECK(a != device_designator{0x01, 0x01, {std::byte{0x41}, std::byte{0x42}}}); // code set
+    CHECK(a != device_designator{0x02, 0x03, {std::byte{0x41}, std::byte{0x42}}}); // type
+    CHECK(a != device_designator{0x02, 0x01, {std::byte{0x41}}}); // identifier bytes
+}

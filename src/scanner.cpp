@@ -15,8 +15,10 @@
 #include <vector>
 
 #include "rules/media.hpp"
+#include "tl/scsi/designator.hpp"
 #include "tl/scsi/dispatch.hpp"
 #include "tl/scsi/element_status.hpp"
+#include "tl/scsi/endian.hpp"
 #include "tl/scsi/inquiry.hpp"
 #include "tl/xfer/channel.hpp"
 
@@ -36,6 +38,7 @@ struct discovered_device {
     scsi_id id;
     std::uint8_t type{};
     lto_gen supported_lto{lto_gen::unknown};
+    std::vector<scsi::device_designator> designators; ///< VPD 0x83 device identifiers
 };
 
 bool is_sg_name(std::string_view name) noexcept {
@@ -128,6 +131,16 @@ std::string read_unit_serial(xfer::channel& channel) {
     return scsi::parse_unit_serial(std::span{buffer}.first(out->transferred));
 }
 
+std::vector<scsi::device_designator> read_designators(xfer::channel& channel) {
+    std::array<std::byte, vpd_buffer_size> buffer{};
+    const auto cdb = scsi::build_inquiry_vpd(scsi::vpd_page_device_id, static_cast<std::uint16_t>(buffer.size()));
+    auto out = execute_data_in(channel, cdb, buffer);
+    if (!out) {
+        return {};
+    }
+    return scsi::parse_device_identification(std::span{buffer}.first(out->transferred));
+}
+
 tape_info tape_from_barcode(const std::string& barcode) {
     const rules::tape_rule_result inferred = rules::infer_tape_from_barcode(barcode);
     tape_info tape;
@@ -178,6 +191,7 @@ result<std::optional<discovered_device>> probe_device(const std::filesystem::pat
     device.id = std::move(id);
     device.type = inquiry->peripheral_device_type;
     device.supported_lto = rules::infer_drive_lto_from_product(device.id.vendor, device.id.product);
+    device.designators = read_designators(*channel);
     return device;
 }
 
@@ -193,14 +207,49 @@ result<std::vector<scsi::element_status>> read_elements(
     return scsi::parse_element_status(std::span{buffer}.first(out->transferred));
 }
 
-std::optional<std::size_t> find_drive_by_serial(
-    std::string_view serial, const std::vector<discovered_device>& drives,
-    const std::vector<bool>& matched) {
-    if (serial.empty()) {
-        return std::nullopt;
+// A changer reports a drive's identity in the DVCID area using the same
+// designator framework (code set, type, identifier bytes) as INQUIRY VPD page
+// 0x83, so a data-transfer element's DVCID names a drive when it equals one of
+// that drive's own designators. This is type-agnostic and matches binary
+// NAA/EUI-64 identifiers as well as ASCII ones.
+bool designator_names_drive(
+    const scsi::device_designator& dvcid, const discovered_device& drive) {
+    return std::ranges::find(drive.designators, dvcid) != drive.designators.end();
+}
+
+// Fallback for changers that report only an ASCII serial the drive does not also
+// expose in VPD 0x83: an identifier type 0 (bare serial) or a T10 vendor-ID
+// based type 1 (vendor, product and serial joined by spaces, e.g.
+// "IBM     ULT3580-TD8     XYZZY_A1"). Match when the drive's unit serial equals
+// one of the identifier's space-delimited tokens.
+bool ascii_id_names_serial(const scsi::device_designator& dvcid, std::string_view serial) {
+    if (serial.empty()
+        || (dvcid.code_set != scsi::code_set_ascii && dvcid.code_set != scsi::code_set_utf8)) {
+        return false;
     }
+    const std::string text = scsi::read_ascii(dvcid.id);
+    const std::string_view id{text};
+    for (std::size_t pos = 0; pos <= id.size();) {
+        const std::size_t space = id.find(' ', pos);
+        const std::size_t end = space == std::string_view::npos ? id.size() : space;
+        if (id.substr(pos, end - pos) == serial) {
+            return true;
+        }
+        if (space == std::string_view::npos) {
+            break;
+        }
+        pos = space + 1;
+    }
+    return false;
+}
+
+std::optional<std::size_t> find_drive_for_element(
+    const scsi::device_designator& dvcid, const std::vector<discovered_device>& drives,
+    const std::vector<bool>& matched) {
     for (std::size_t i = 0; i < drives.size(); ++i) {
-        if (!matched[i] && drives[i].id.serial == serial) {
+        if (!matched[i]
+            && (designator_names_drive(dvcid, drives[i])
+                || ascii_id_names_serial(dvcid, drives[i].id.serial))) {
             return i;
         }
     }
@@ -277,13 +326,15 @@ result<library_info> build_library(const discovered_device& changer,
             add_tape(library, element.barcode);
         }
 
-        // Try to match by DVCID.
-        if (const auto found = find_drive_by_serial(element.device_id, drives, matched)) {
-            const auto& discovered = drives[*found];
-            drive.path = discovered.path;
-            drive.id = discovered.id;
-            drive.supported_lto = discovered.supported_lto;
-            matched[*found] = true;
+        // Match this drive element to a probed drive by its device identifier.
+        if (element.device_id) {
+            if (const auto found = find_drive_for_element(*element.device_id, drives, matched)) {
+                const auto& discovered = drives[*found];
+                drive.path = discovered.path;
+                drive.id = discovered.id;
+                drive.supported_lto = discovered.supported_lto;
+                matched[*found] = true;
+            }
         }
         library.drives.push_back(std::move(drive));
     }

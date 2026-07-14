@@ -3,9 +3,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
+
+#include "tl/scsi/designator.hpp"
 
 namespace tl::scsi {
 
@@ -25,7 +28,7 @@ struct element_status {
     std::uint16_t address{}; ///< element address
     bool full{}; ///< FULL bit: a medium is present
     std::string barcode; ///< primary volume tag, trimmed; empty when none or not requested
-    std::string device_id; ///< DVCID for a data-transfer element (its drive's identifier); empty otherwise
+    std::optional<device_designator> device_id; ///< DVCID for a data-transfer element (its drive's identifier); nullopt otherwise
 };
 
 /// Build a 12-byte CDB for READ ELEMENT STATUS over `element_count` elements

@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <vector>
+
+#include "tl/scsi/designator.hpp"
 
 namespace tl::scsi {
 
@@ -16,6 +19,7 @@ inline constexpr std::uint8_t device_type_medium_changer = 0x08;
 
 /// VPD page codes used by discovery.
 inline constexpr std::uint8_t vpd_page_unit_serial = 0x80;
+inline constexpr std::uint8_t vpd_page_device_id = 0x83;
 
 /// Standard INQUIRY data (SPC), trimmed to what device discovery needs. String
 /// fields have their trailing ASCII padding (spaces and NULs) removed.
@@ -44,5 +48,12 @@ inquiry_data parse_inquiry(std::span<const std::byte> raw);
 /// Parse the unit serial number from a VPD page 0x80 buffer. Returns an empty
 /// string when the page is absent, malformed, or carries no serial.
 std::string parse_unit_serial(std::span<const std::byte> raw);
+
+/// Parse the device identification designators from a VPD page 0x83 buffer.
+/// Returns the designators that identify the device itself (association: logical
+/// unit or target device), carrying each one's code set, designator type and
+/// raw identifier bytes verbatim so binary NAA/EUI-64 values survive intact.
+/// Port designators are dropped; a wrong or truncated page yields an empty list.
+std::vector<device_designator> parse_device_identification(std::span<const std::byte> raw);
 
 } // namespace tl::scsi
