@@ -7,4 +7,5 @@
 
 coding-style
 git-workflow
+scsi-commands
 ```
