@@ -195,12 +195,12 @@ result<std::vector<scsi::element_status>> read_elements(
 
 std::optional<std::size_t> find_drive_by_serial(
     std::string_view serial, const std::vector<discovered_device>& drives,
-    const std::vector<char>& matched) {
+    const std::vector<bool>& matched) {
     if (serial.empty()) {
         return std::nullopt;
     }
     for (std::size_t i = 0; i < drives.size(); ++i) {
-        if (matched[i] == 0 && drives[i].id.serial == serial) {
+        if (!matched[i] && drives[i].id.serial == serial) {
             return i;
         }
     }
@@ -222,7 +222,7 @@ void append_slots(library_info& library, const std::vector<scsi::element_status>
 }
 
 result<library_info> build_library(const discovered_device& changer,
-    const std::vector<discovered_device>& drives, std::vector<char>& matched) {
+    const std::vector<discovered_device>& drives, std::vector<bool>& matched) {
     auto channel = xfer::channel::open(changer.path);
     if (!channel) {
         return std::unexpected(channel.error());
@@ -283,7 +283,7 @@ result<library_info> build_library(const discovered_device& changer,
             drive.path = discovered.path;
             drive.id = discovered.id;
             drive.supported_lto = discovered.supported_lto;
-            matched[*found] = 1;
+            matched[*found] = true;
         }
         library.drives.push_back(std::move(drive));
     }
@@ -306,7 +306,7 @@ result<library_infos> scan() {
     for (const auto& node : nodes) {
         auto device = probe_device(node);
         if (!device) {
-            return std::unexpected(device.error());
+            continue;
         }
         if (!*device) {
             continue;
@@ -319,12 +319,12 @@ result<library_infos> scan() {
         }
     }
 
-    std::vector<char> matched(drives.size(), 0);
+    std::vector<bool> matched(drives.size(), false);
     library_infos libraries;
     for (const auto& changer : changers) {
         auto library = build_library(changer, drives, matched);
         if (!library) {
-            return std::unexpected(library.error());
+            continue;
         }
         libraries.push_back(std::move(*library));
     }
