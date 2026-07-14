@@ -42,7 +42,7 @@ enum class tape_type {
 
 /// A changer slot and the cartridge it currently holds.
 struct slot_info {
-    int num{invalid_number}; ///< element address
+    int num{invalid_number}; ///< user-facing slot number within its slot kind
     slot_type type{slot_type::unknown};
     std::string tape_barcode; ///< barcode of the tape in the slot; empty when the slot is empty
 };
@@ -70,7 +70,7 @@ struct scsi_id {
 struct drive_info {
     std::filesystem::path path; ///< /dev/sg passthrough node the drive is commanded through
     scsi_id id;
-    int num{invalid_number}; ///< data-transfer element address in its library; invalid when standalone
+    int num{invalid_number}; ///< user-facing data-transfer number in its library; invalid when standalone
     lto_gen supported_lto{lto_gen::unknown};
     std::string tape_barcode; ///< barcode of the loaded tape; empty when no tape is loaded
 };
