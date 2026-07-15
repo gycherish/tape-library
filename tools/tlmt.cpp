@@ -43,6 +43,16 @@ int to_exit(const tl::result<void>& r) {
     return r ? 0 : fail(r.error());
 }
 
+const char* access_name(tl::access_perm a) {
+    switch (a) {
+    case tl::access_perm::read_write: return "read/write";
+    case tl::access_perm::read_only: return "read only";
+    case tl::access_perm::denied: return "denied";
+    case tl::access_perm::unknown: return "unknown";
+    }
+    return "unknown";
+}
+
 // I/O record size for the read/write data commands. Written records use this
 // size (bar the last, partial one); reads accept records up to this size.
 inline constexpr std::size_t io_record_bytes = 256 * 1024;
@@ -144,6 +154,9 @@ command cmd_status() {
             }
             if (auto gen = d.get_tape_generation()) {
                 std::println("generation:  {}", tl::tape_generation_name(*gen));
+            }
+            if (auto acc = d.get_access_perm()) {
+                std::println("access:      {}", access_name(*acc));
             }
             if (auto bs = d.get_block_size()) {
                 if (*bs == 0) {

@@ -137,6 +137,11 @@ public:
     /// The tape family and generation of the loaded medium.
     result<tape_generation> get_tape_generation() const;
 
+    /// Read/write access to the currently loaded medium, decided from the
+    /// drive's REPORT DENSITY SUPPORT (authoritative and format-agnostic).
+    /// Errors with no_medium when no tape is loaded.
+    result<access_perm> get_access_perm() const;
+
     /// Whether a cartridge is loaded and ready.
     result<bool> is_tape_loaded() const;
 

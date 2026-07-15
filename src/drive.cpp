@@ -12,6 +12,7 @@
 
 #include "rules/rules.hpp"
 #include "tl/scsi/commands.hpp"
+#include "tl/scsi/density.hpp"
 #include "tl/scsi/dispatch.hpp"
 #include "tl/scsi/mode.hpp"
 #include "tl/scsi/read_position.hpp"
@@ -28,6 +29,7 @@ inline constexpr std::chrono::milliseconds io_timeout = 10min;
 
 inline constexpr std::uint8_t mode_page_all = 0x3F;
 inline constexpr std::uint8_t mode_sense_alloc = 64;
+inline constexpr std::size_t density_alloc = 1024;
 
 // LTO read/write compatibility (LTO Program): generations 1-7 read+write N and
 // N-1 and read N-2; LTO-8/9 read+write N and N-1 only; LTO-10 is N only.
@@ -90,6 +92,22 @@ struct drive::impl {
     result<std::vector<std::byte>> mode_sense() {
         std::vector<std::byte> buf(mode_sense_alloc);
         const auto cdb = scsi::build_mode_sense(mode_page_all, mode_sense_alloc);
+        const xfer::command cmd{.cdb = cdb,
+            .direction = xfer::data_direction::data_in,
+            .data = buf,
+            .timeout = query_timeout};
+        auto out = scsi::execute(channel, cmd);
+        if (!out) {
+            return std::unexpected(out.error());
+        }
+        buf.resize(out->transferred);
+        return buf;
+    }
+
+    /// REPORT DENSITY SUPPORT into a fresh buffer trimmed to the transfer count.
+    result<std::vector<std::byte>> report_density_support() {
+        std::vector<std::byte> buf(density_alloc);
+        const auto cdb = scsi::build_report_density_support(static_cast<std::uint16_t>(buf.size()));
         const xfer::command cmd{.cdb = cdb,
             .direction = xfer::data_direction::data_in,
             .data = buf,
@@ -293,6 +311,37 @@ result<tape_generation> drive::get_tape_generation() const {
         return std::unexpected(buf.error());
     }
     return rules::density_to_generation(scsi::parse_mode_parameters(*buf).density_code);
+}
+
+result<access_perm> drive::get_access_perm() const {
+    auto loaded = is_tape_loaded();
+    if (!loaded) {
+        return std::unexpected(loaded.error());
+    }
+    if (!*loaded) {
+        return std::unexpected(make_error_code(error_code::no_medium));
+    }
+
+    auto buf = impl_->mode_sense();
+    if (!buf) {
+        return std::unexpected(buf.error());
+    }
+    const scsi::mode_parameters mp = scsi::parse_mode_parameters(*buf);
+    if (mp.write_protected) {
+        return access_perm::read_only;
+    }
+
+    // Whether the drive can write the loaded medium's density (WRTOK).
+    auto densities = impl_->report_density_support();
+    if (!densities) {
+        return std::unexpected(densities.error());
+    }
+    for (const scsi::density_support& ds : scsi::parse_density_support(*densities)) {
+        if (ds.code == mp.density_code) {
+            return ds.writable ? access_perm::read_write : access_perm::read_only;
+        }
+    }
+    return access_perm::read_only; // loaded and ready, so at least readable
 }
 
 result<bool> drive::is_tape_loaded() const {
