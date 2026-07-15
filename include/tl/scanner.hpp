@@ -10,7 +10,8 @@ namespace tl {
 /// READ ELEMENT STATUS) and triggers no mechanical motion. It reads the
 /// changer's cached element status, so call changer::rescan first when tapes
 /// were changed out of band. Drives are matched to their library by device
-/// identifier.
+/// identifier. Only libraries with at least one supported (LTO) drive are
+/// returned; other families are filtered out.
 result<library_infos> scan();
 
 } // namespace tl

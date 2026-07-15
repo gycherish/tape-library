@@ -347,6 +347,14 @@ result<library_info> build_library(const discovered_device& changer,
     return library;
 }
 
+// A library is supported when at least one of its drives is an LTO drive; other
+// families are not handled yet and their libraries are filtered out of a scan.
+bool supports_lto(const library_info& library) {
+    return std::ranges::any_of(library.drives, [](const drive_info& drive) {
+        return drive.generation.family == tape_family::lto;
+    });
+}
+
 } // namespace
 
 result<library_infos> scan() {
@@ -376,6 +384,9 @@ result<library_infos> scan() {
         auto library = build_library(changer, drives, matched);
         if (!library) {
             continue;
+        }
+        if (!supports_lto(*library)) {
+            continue; // skip libraries with no supported (LTO) drive
         }
         libraries.push_back(std::move(*library));
     }
