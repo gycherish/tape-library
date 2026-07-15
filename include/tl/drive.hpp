@@ -31,6 +31,16 @@ struct position {
     std::uint64_t block{}; ///< current logical block (record) number
 };
 
+/// The access a drive has to a medium. `unknown` means it could not be told
+/// from the descriptors (load the tape to find out); the others are determined.
+/// There is no write-only state: writing a tape format always implies reading.
+enum class access_perm {
+    unknown,
+    denied,
+    read_only,
+    read_write,
+};
+
 /// A tape drive: a blocking, single-user handle to one drive (SSC). Not
 /// thread-safe — a single user must serialise access; running devices
 /// concurrently is the application's concern (see the examples for wrapping
@@ -44,6 +54,11 @@ public:
     /// address the drive in changer moves and is not used by the drive's own
     /// commands.
     static result<drive> open(const std::filesystem::path& node, int num);
+
+    /// Read/write access a drive would have to a tape, from their family and
+    /// generation (LTO rules); no open needed, so it can be checked before the
+    /// slow load. Combinations that cannot be judged yield access_perm::unknown.
+    static access_perm access_for(const tape_info& tape, const drive_info& info);
 
     drive(drive&&) noexcept;
     drive& operator=(drive&&) noexcept;

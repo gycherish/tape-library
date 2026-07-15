@@ -29,6 +29,30 @@ inline constexpr std::chrono::milliseconds io_timeout = 10min;
 inline constexpr std::uint8_t mode_page_all = 0x3F;
 inline constexpr std::uint8_t mode_sense_alloc = 64;
 
+// LTO read/write compatibility (LTO Program): generations 1-7 read+write N and
+// N-1 and read N-2; LTO-8/9 read+write N and N-1 only; LTO-10 is N only.
+access_perm lto_access(std::uint8_t drive_gen, std::uint8_t tape_gen) {
+    if (drive_gen <= 7) {
+        if (tape_gen == drive_gen || tape_gen + 1 == drive_gen) {
+            return access_perm::read_write;
+        }
+        if (tape_gen + 2 == drive_gen) {
+            return access_perm::read_only;
+        }
+        return access_perm::denied;
+    }
+    if (drive_gen <= 9) {
+        if (tape_gen == drive_gen || tape_gen + 1 == drive_gen) {
+            return access_perm::read_write;
+        }
+        return access_perm::denied;
+    }
+    if (drive_gen == 10 && tape_gen == drive_gen) {
+        return access_perm::read_write;
+    }
+    return access_perm::denied;
+}
+
 } // namespace
 
 struct drive::impl {
@@ -98,6 +122,25 @@ result<drive> drive::open(const std::filesystem::path& node, int num) {
         d.impl_->block_size = static_cast<std::uint32_t>(*size);
     }
     return d;
+}
+
+access_perm drive::access_for(const tape_info& tape, const drive_info& info) {
+    const tape_generation& t = tape.generation;
+    const tape_generation& d = info.generation;
+    if (tape.type == tape_type::clean) {
+        return access_perm::denied; // a cleaning cartridge is not data media
+    }
+    if (t.family == tape_family::unknown || d.family == tape_family::unknown
+        || t.number == 0 || d.number == 0) {
+        return access_perm::unknown; // cannot be judged from the descriptors
+    }
+    if (t.family != d.family) {
+        return access_perm::denied; // different families are incompatible
+    }
+    if (t.family == tape_family::lto) {
+        return lto_access(d.number, t.number);
+    }
+    return access_perm::unknown;
 }
 
 int drive::get_number() const {
