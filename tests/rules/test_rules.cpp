@@ -1,7 +1,8 @@
 #include <cstdint>
 #include <catch2/catch_test_macros.hpp>
 
-#include "../../src/rules/media.hpp"
+#include "../../src/rules/rules.hpp"
+#include "../../src/rules/tables.hpp"
 
 using tl::tape_family;
 using tl::tape_generation;
@@ -11,7 +12,7 @@ constexpr tape_generation lto(std::uint8_t n) { return {tape_family::lto, n}; }
 constexpr tape_generation t10000(std::uint8_t n) { return {tape_family::t10000, n}; }
 } // namespace
 
-TEST_CASE("media rules infer LTO generation from barcode suffix", "[rules][media]")
+TEST_CASE("media rules infer LTO generation from barcode suffix", "[rules]")
 {
     CHECK(tl::rules::infer_tape_from_barcode("E01001L1").generation == lto(1));
     CHECK(tl::rules::infer_tape_from_barcode("E01001L8").generation == lto(8));
@@ -20,7 +21,7 @@ TEST_CASE("media rules infer LTO generation from barcode suffix", "[rules][media
     CHECK(tl::rules::infer_tape_from_barcode("E01001la").generation == lto(10));
 }
 
-TEST_CASE("media rules infer T10000 family from barcode suffix", "[rules][media]")
+TEST_CASE("media rules infer T10000 family from barcode suffix", "[rules]")
 {
     const auto tape = tl::rules::infer_tape_from_barcode("G03011TA");
     CHECK(tape.generation.family == tape_family::t10000);
@@ -31,28 +32,24 @@ TEST_CASE("media rules infer T10000 family from barcode suffix", "[rules][media]
     CHECK(tl::rules::infer_tape_from_barcode("CLN303TA").type == tl::tape_type::clean);
 }
 
-TEST_CASE("media rule providers do not expose empty match keys", "[rules][media]")
+TEST_CASE("rule tables do not expose empty match keys", "[rules]")
 {
-    for (const auto& rule : tl::rules::lto_barcode_prefix_rules()) {
+    for (const auto& rule : tl::rules::all_barcode_prefix_rules()) {
         CHECK_FALSE(rule.prefix.empty());
     }
-    for (const auto& rule : tl::rules::lto_barcode_suffix_rules()) {
+    for (const auto& rule : tl::rules::all_barcode_suffix_rules()) {
         CHECK_FALSE(rule.suffix.empty());
     }
-    for (const auto& rule : tl::rules::t10000_barcode_suffix_rules()) {
-        CHECK_FALSE(rule.suffix.empty());
-    }
-    for (const auto& rule : tl::rules::ibm_drive_product_rules()) {
+    for (const auto& rule : tl::rules::all_drive_product_rules()) {
         CHECK_FALSE(rule.vendor_contains.empty());
         CHECK_FALSE(rule.product_token.empty());
     }
-    for (const auto& rule : tl::rules::t10000_drive_product_rules()) {
-        CHECK_FALSE(rule.vendor_contains.empty());
-        CHECK_FALSE(rule.product_token.empty());
+    for (const auto& rule : tl::rules::all_density_rules()) {
+        CHECK(rule.code != 0);
     }
 }
 
-TEST_CASE("media rules mark WORM barcode suffixes", "[rules][media]")
+TEST_CASE("media rules mark WORM barcode suffixes", "[rules]")
 {
     const auto lto3_worm = tl::rules::infer_tape_from_barcode("E01001LT");
     CHECK(lto3_worm.generation == lto(3));
@@ -66,7 +63,7 @@ TEST_CASE("media rules mark WORM barcode suffixes", "[rules][media]")
     CHECK_FALSE(data.is_worm);
 }
 
-TEST_CASE("media rules identify cleaning barcodes", "[rules][media]")
+TEST_CASE("media rules identify cleaning barcodes", "[rules]")
 {
     const auto cleaning = tl::rules::infer_tape_from_barcode("CLNU01L7");
     CHECK(cleaning.type == tl::tape_type::clean);
@@ -76,7 +73,7 @@ TEST_CASE("media rules identify cleaning barcodes", "[rules][media]")
     CHECK(data.type == tl::tape_type::data);
 }
 
-TEST_CASE("media rules infer drive generation from product strings", "[rules][media]")
+TEST_CASE("media rules infer drive generation from product strings", "[rules]")
 {
     using tl::rules::infer_drive_generation_from_product;
 
@@ -95,7 +92,7 @@ TEST_CASE("media rules infer drive generation from product strings", "[rules][me
     CHECK(infer_drive_generation_from_product("IBM", "T10000B").family == tape_family::unknown);
 }
 
-TEST_CASE("density_to_generation maps T10-registered density codes", "[rules][media]")
+TEST_CASE("density_to_generation maps T10-registered density codes", "[rules]")
 {
     // LTO codes.
     CHECK(tl::rules::density_to_generation(0x46) == lto(4));
@@ -113,7 +110,7 @@ TEST_CASE("density_to_generation maps T10-registered density codes", "[rules][me
     CHECK(tl::rules::density_to_generation(0x48).family == tape_family::unknown);
 }
 
-TEST_CASE("tape_generation_name renders each family", "[rules][media]")
+TEST_CASE("tape_generation_name renders each family", "[rules]")
 {
     CHECK(tl::tape_generation_name(lto(8)) == "LTO-8");
     CHECK(tl::tape_generation_name(lto(10)) == "LTO-10");

@@ -1,10 +1,12 @@
-#include "media.hpp"
+#include "rules.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
-#include <span>
 #include <string>
 #include <string_view>
+
+#include "tables.hpp"
 
 namespace tl::rules {
 namespace {
@@ -64,8 +66,8 @@ bool contains_token_ignore_case(std::string_view text, std::string_view token) {
     return false;
 }
 
-const barcode_suffix_rule* match_suffix(
-    std::span<const barcode_suffix_rule> rules, std::string_view barcode) {
+const barcode_suffix_rule* find_barcode_suffix_rule(std::string_view barcode) {
+    const auto rules = all_barcode_suffix_rules();
     const auto found = std::ranges::find_if(rules, [&](const barcode_suffix_rule& rule) {
         return !rule.suffix.empty() && barcode.size() >= rule.suffix.size()
             && equals_ignore_case(barcode.substr(barcode.size() - rule.suffix.size()), rule.suffix);
@@ -73,15 +75,8 @@ const barcode_suffix_rule* match_suffix(
     return found == rules.end() ? nullptr : &*found;
 }
 
-const barcode_suffix_rule* find_barcode_suffix_rule(std::string_view barcode) {
-    if (const auto* rule = match_suffix(lto_barcode_suffix_rules(), barcode)) {
-        return rule;
-    }
-    return match_suffix(t10000_barcode_suffix_rules(), barcode);
-}
-
 tape_type infer_tape_type(std::string_view barcode) {
-    const auto rules = lto_barcode_prefix_rules();
+    const auto rules = all_barcode_prefix_rules();
     const auto found = std::ranges::find_if(rules, [&](const barcode_prefix_rule& rule) {
         return starts_with_ignore_case(barcode, rule.prefix);
     });
@@ -117,25 +112,19 @@ tape_rule_result infer_tape_from_barcode(std::string_view barcode) {
 
 tape_generation infer_drive_generation_from_product(
     std::string_view vendor, std::string_view product) {
-    for (const auto rules : {ibm_drive_product_rules(), t10000_drive_product_rules()}) {
-        for (const drive_product_rule& rule : rules) {
-            const tape_generation inferred = apply_drive_product_rule(rule, vendor, product);
-            if (inferred.family != tape_family::unknown) {
-                return inferred;
-            }
+    for (const drive_product_rule& rule : all_drive_product_rules()) {
+        const tape_generation inferred = apply_drive_product_rule(rule, vendor, product);
+        if (inferred.family != tape_family::unknown) {
+            return inferred;
         }
     }
     return {};
 }
 
 tape_generation density_to_generation(std::uint8_t density) {
-    for (const auto rules : {lto_density_rules(), t10000_density_rules()}) {
-        const auto found = std::ranges::find(rules, density, &density_rule::code);
-        if (found != rules.end()) {
-            return found->generation;
-        }
-    }
-    return {};
+    const auto rules = all_density_rules();
+    const auto found = std::ranges::find(rules, density, &density_rule::code);
+    return found != rules.end() ? found->generation : tape_generation{};
 }
 
 } // namespace tl::rules
