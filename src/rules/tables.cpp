@@ -38,10 +38,6 @@ inline constexpr std::array barcode_suffixes{
     barcode_suffix_rule{.suffix = "LY", .generation = {tape_family::lto, 8}, .is_worm = true},
     barcode_suffix_rule{.suffix = "LZ", .generation = {tape_family::lto, 9}, .is_worm = true},
     barcode_suffix_rule{.suffix = "LH", .generation = {tape_family::lto, 10}, .is_worm = true},
-    // StorageTek T10000. Source: mhvtl library_contents convention ("TA" =
-    // T10000+); real StorageTek label conventions to be verified. Carries only
-    // the family, not the generation.
-    barcode_suffix_rule{.suffix = "TA", .generation = {tape_family::t10000, 0}},
 };
 
 // --- drive product strings (vendor-scoped) ---
@@ -58,11 +54,6 @@ inline constexpr std::array drive_products{
     drive_product_rule{.vendor_contains = "IBM", .product_token = "TD8", .generation = {tape_family::lto, 8}},
     drive_product_rule{.vendor_contains = "IBM", .product_token = "TD9", .generation = {tape_family::lto, 9}},
     drive_product_rule{.vendor_contains = "IBM", .product_token = "TD10", .generation = {tape_family::lto, 10}},
-    // StorageTek T10000. Vendor reports "STK"; generations A..D map to 1..4.
-    drive_product_rule{.vendor_contains = "STK", .product_token = "T10000A", .generation = {tape_family::t10000, 1}},
-    drive_product_rule{.vendor_contains = "STK", .product_token = "T10000B", .generation = {tape_family::t10000, 2}},
-    drive_product_rule{.vendor_contains = "STK", .product_token = "T10000C", .generation = {tape_family::t10000, 3}},
-    drive_product_rule{.vendor_contains = "STK", .product_token = "T10000D", .generation = {tape_family::t10000, 4}},
 };
 
 // --- density codes (T10-registered) ---
@@ -79,11 +70,6 @@ inline constexpr std::array densities{
     density_rule{.code = 0x5D, .generation = {tape_family::lto, 8}}, // M8
     density_rule{.code = 0x5E, .generation = {tape_family::lto, 8}},
     density_rule{.code = 0x60, .generation = {tape_family::lto, 9}},
-    // StorageTek T10000, confirmed on a T10000B drive via REPORT DENSITY
-    // SUPPORT (0x4A "T1 - 500 GB", 0x4B "T1 - 1000 GB"). C/D to be added once
-    // their codes are confirmed.
-    density_rule{.code = 0x4A, .generation = {tape_family::t10000, 1}},
-    density_rule{.code = 0x4B, .generation = {tape_family::t10000, 2}},
 };
 
 } // namespace

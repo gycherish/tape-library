@@ -14,14 +14,11 @@ inline constexpr int invalid_number = -1;
 /// Tape technology family of a drive or a medium.
 enum class tape_family : std::uint8_t {
     unknown,
-    lto,
-    t10000
-    // extend with ibm_3592, etc. as support is added
+    lto
 };
 
 /// A specific tape generation: its family plus a family-local ordinal (LTO
-/// 1..10; T10000 A..D as 1..4). A number of 0 means the family is known but the
-/// generation is not (e.g. inferred from a barcode that carries no generation).
+/// 1..10). A number of 0 means the family is known but the generation is not.
 struct tape_generation {
     tape_family family{tape_family::unknown};
     std::uint8_t number{};
@@ -29,16 +26,11 @@ struct tape_generation {
     bool operator==(const tape_generation&) const = default;
 };
 
-/// Human-readable name of a generation, e.g. "LTO-8", "T10000B", "T10000"
-/// (family known but generation not) or "unknown".
+/// Human-readable name of a generation, e.g. "LTO-8", "LTO" or "unknown".
 inline std::string tape_generation_name(const tape_generation& gen) {
     switch (gen.family) {
     case tape_family::lto:
         return gen.number == 0 ? "LTO" : "LTO-" + std::to_string(gen.number);
-    case tape_family::t10000:
-        return gen.number == 0
-            ? "T10000"
-            : "T10000" + std::string(1, static_cast<char>('A' + gen.number - 1));
     case tape_family::unknown:
         break;
     }
