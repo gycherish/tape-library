@@ -43,22 +43,6 @@ int to_exit(const tl::result<void>& r) {
     return r ? 0 : fail(r.error());
 }
 
-const char* generation_name(tl::lto_gen gen) {
-    switch (gen) {
-    case tl::lto_gen::lto1: return "LTO-1";
-    case tl::lto_gen::lto2: return "LTO-2";
-    case tl::lto_gen::lto3: return "LTO-3";
-    case tl::lto_gen::lto4: return "LTO-4";
-    case tl::lto_gen::lto5: return "LTO-5";
-    case tl::lto_gen::lto6: return "LTO-6";
-    case tl::lto_gen::lto7: return "LTO-7";
-    case tl::lto_gen::lto8: return "LTO-8";
-    case tl::lto_gen::lto9: return "LTO-9";
-    case tl::lto_gen::lto10: return "LTO-10";
-    default: return "unknown";
-    }
-}
-
 // I/O record size for the read/write data commands. Written records use this
 // size (bar the last, partial one); reads accept records up to this size.
 inline constexpr std::size_t io_record_bytes = 256 * 1024;
@@ -158,8 +142,8 @@ command cmd_status() {
             if (!*loaded) {
                 return 0;
             }
-            if (auto gen = d.get_lto_gen()) {
-                std::println("generation:  {}", generation_name(*gen));
+            if (auto gen = d.get_tape_generation()) {
+                std::println("generation:  {}", tl::tape_generation_name(*gen));
             }
             if (auto bs = d.get_block_size()) {
                 if (*bs == 0) {

@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "rules/media.hpp"
 #include "tl/scsi/commands.hpp"
 #include "tl/scsi/dispatch.hpp"
 #include "tl/scsi/mode.hpp"
@@ -27,21 +28,6 @@ inline constexpr std::chrono::milliseconds io_timeout = 10min;
 
 inline constexpr std::uint8_t mode_page_all = 0x3F;
 inline constexpr std::uint8_t mode_sense_alloc = 64;
-
-lto_gen density_to_lto(std::uint8_t density) noexcept {
-    switch (density) {
-    case 0x40: return lto_gen::lto1;
-    case 0x42: return lto_gen::lto2;
-    case 0x44: return lto_gen::lto3;
-    case 0x46: return lto_gen::lto4;
-    case 0x58: return lto_gen::lto5;
-    case 0x5A: return lto_gen::lto6;
-    case 0x5C: return lto_gen::lto7;
-    case 0x5E: return lto_gen::lto8;
-    case 0x60: return lto_gen::lto9;
-    default: return lto_gen::unknown;
-    }
-}
 
 } // namespace
 
@@ -258,12 +244,12 @@ result<position> drive::get_position() const {
     return position{.filemark = pos.file, .block = pos.block};
 }
 
-result<lto_gen> drive::get_lto_gen() const {
+result<tape_generation> drive::get_tape_generation() const {
     auto buf = impl_->mode_sense();
     if (!buf) {
         return std::unexpected(buf.error());
     }
-    return density_to_lto(scsi::parse_mode_parameters(*buf).density_code);
+    return rules::density_to_generation(scsi::parse_mode_parameters(*buf).density_code);
 }
 
 result<bool> drive::is_tape_loaded() const {

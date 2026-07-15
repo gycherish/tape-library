@@ -12,16 +12,16 @@ namespace {
 /// specifications,
 /// https://www.ibm.com/docs/en/ts4500-tape-library?topic=performance-lto-specifications
 inline constexpr std::array product_rules{
-    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD1", .supported_lto = lto_gen::lto1},
-    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD2", .supported_lto = lto_gen::lto2},
-    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD3", .supported_lto = lto_gen::lto3},
-    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD4", .supported_lto = lto_gen::lto4},
-    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD5", .supported_lto = lto_gen::lto5},
-    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD6", .supported_lto = lto_gen::lto6},
-    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD7", .supported_lto = lto_gen::lto7},
-    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD8", .supported_lto = lto_gen::lto8},
-    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD9", .supported_lto = lto_gen::lto9},
-    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD10", .supported_lto = lto_gen::lto10},
+    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD1", .generation = {tape_family::lto, 1}},
+    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD2", .generation = {tape_family::lto, 2}},
+    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD3", .generation = {tape_family::lto, 3}},
+    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD4", .generation = {tape_family::lto, 4}},
+    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD5", .generation = {tape_family::lto, 5}},
+    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD6", .generation = {tape_family::lto, 6}},
+    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD7", .generation = {tape_family::lto, 7}},
+    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD8", .generation = {tape_family::lto, 8}},
+    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD9", .generation = {tape_family::lto, 9}},
+    drive_product_rule{.vendor_contains = "IBM", .product_token = "TD10", .generation = {tape_family::lto, 10}},
 };
 
 } // namespace

@@ -1,6 +1,8 @@
 #include "media.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -62,13 +64,20 @@ bool contains_token_ignore_case(std::string_view text, std::string_view token) {
     return false;
 }
 
-const barcode_suffix_rule* find_barcode_suffix_rule(std::string_view barcode) {
-    const auto rules = lto_barcode_suffix_rules();
+const barcode_suffix_rule* match_suffix(
+    std::span<const barcode_suffix_rule> rules, std::string_view barcode) {
     const auto found = std::ranges::find_if(rules, [&](const barcode_suffix_rule& rule) {
         return !rule.suffix.empty() && barcode.size() >= rule.suffix.size()
             && equals_ignore_case(barcode.substr(barcode.size() - rule.suffix.size()), rule.suffix);
     });
     return found == rules.end() ? nullptr : &*found;
+}
+
+const barcode_suffix_rule* find_barcode_suffix_rule(std::string_view barcode) {
+    if (const auto* rule = match_suffix(lto_barcode_suffix_rules(), barcode)) {
+        return rule;
+    }
+    return match_suffix(t10000_barcode_suffix_rules(), barcode);
 }
 
 tape_type infer_tape_type(std::string_view barcode) {
@@ -79,15 +88,15 @@ tape_type infer_tape_type(std::string_view barcode) {
     return found == rules.end() ? tape_type::data : found->type;
 }
 
-lto_gen apply_drive_product_rule(const drive_product_rule& rule, std::string_view vendor,
+tape_generation apply_drive_product_rule(const drive_product_rule& rule, std::string_view vendor,
     std::string_view product) {
     if (!contains_ignore_case(vendor, rule.vendor_contains)) {
-        return lto_gen::unknown;
+        return {};
     }
     if (contains_token_ignore_case(product, rule.product_token)) {
-        return rule.supported_lto;
+        return rule.generation;
     }
-    return lto_gen::unknown;
+    return {};
 }
 
 } // namespace
@@ -101,19 +110,32 @@ tape_rule_result infer_tape_from_barcode(std::string_view barcode) {
         return result;
     }
 
-    result.supported_lto = suffix_rule->supported_lto;
+    result.generation = suffix_rule->generation;
     result.is_worm = result.type == tape_type::data && suffix_rule->is_worm;
     return result;
 }
 
-lto_gen infer_drive_lto_from_product(std::string_view vendor, std::string_view product) {
-    for (const drive_product_rule& rule : ibm_drive_product_rules()) {
-        const lto_gen inferred = apply_drive_product_rule(rule, vendor, product);
-        if (inferred != lto_gen::unknown) {
-            return inferred;
+tape_generation infer_drive_generation_from_product(
+    std::string_view vendor, std::string_view product) {
+    for (const auto rules : {ibm_drive_product_rules(), t10000_drive_product_rules()}) {
+        for (const drive_product_rule& rule : rules) {
+            const tape_generation inferred = apply_drive_product_rule(rule, vendor, product);
+            if (inferred.family != tape_family::unknown) {
+                return inferred;
+            }
         }
     }
-    return lto_gen::unknown;
+    return {};
+}
+
+tape_generation density_to_generation(std::uint8_t density) {
+    for (const auto rules : {lto_density_rules(), t10000_density_rules()}) {
+        const auto found = std::ranges::find(rules, density, &density_rule::code);
+        if (found != rules.end()) {
+            return found->generation;
+        }
+    }
+    return {};
 }
 
 } // namespace tl::rules

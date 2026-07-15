@@ -16,33 +16,6 @@
 
 namespace {
 
-const char* generation_name(tl::lto_gen gen) {
-    switch (gen) {
-    case tl::lto_gen::lto1:
-        return "LTO-1";
-    case tl::lto_gen::lto2:
-        return "LTO-2";
-    case tl::lto_gen::lto3:
-        return "LTO-3";
-    case tl::lto_gen::lto4:
-        return "LTO-4";
-    case tl::lto_gen::lto5:
-        return "LTO-5";
-    case tl::lto_gen::lto6:
-        return "LTO-6";
-    case tl::lto_gen::lto7:
-        return "LTO-7";
-    case tl::lto_gen::lto8:
-        return "LTO-8";
-    case tl::lto_gen::lto9:
-        return "LTO-9";
-    case tl::lto_gen::lto10:
-        return "LTO-10";
-    default:
-        return "unknown";
-    }
-}
-
 const char* tape_type_name(tl::tape_type type) {
     switch (type) {
     case tl::tape_type::data:
@@ -101,7 +74,7 @@ void print_drive(const tl::drive_info& drive) {
     const std::string path = drive.path.empty() ? "(unmatched)" : drive.path.string();
     std::println("    drive {}: {}", drive.num, path);
     print_id("      ", drive.id);
-    std::println("      generation: {}", generation_name(drive.supported_lto));
+    std::println("      generation: {}", tl::tape_generation_name(drive.generation));
     if (drive.tape_barcode.empty()) {
         std::println("      loaded: empty");
     }
@@ -122,7 +95,7 @@ void print_slot(const tl::slot_info& slot) {
 
 void print_tape(const tl::tape_info& tape) {
     std::println("    {}: {} {}{}", tape.barcode, tape_type_name(tape.type),
-                 generation_name(tape.supported_lto), tape.is_worm ? " WORM" : "");
+                 tl::tape_generation_name(tape.generation), tape.is_worm ? " WORM" : "");
 }
 
 void print_library(std::size_t index, const tl::library_info& library) {

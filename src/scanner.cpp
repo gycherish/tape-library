@@ -37,7 +37,7 @@ struct discovered_device {
     std::filesystem::path path;
     scsi_id id;
     std::uint8_t type{};
-    lto_gen supported_lto{lto_gen::unknown};
+    tape_generation generation;
     std::vector<scsi::device_designator> designators; ///< VPD 0x83 device identifiers
 };
 
@@ -146,7 +146,7 @@ tape_info tape_from_barcode(const std::string& barcode) {
     tape_info tape;
     tape.barcode = barcode;
     tape.type = inferred.type;
-    tape.supported_lto = inferred.supported_lto;
+    tape.generation = inferred.generation;
     tape.is_worm = inferred.is_worm;
     return tape;
 }
@@ -190,7 +190,7 @@ result<std::optional<discovered_device>> probe_device(const std::filesystem::pat
     device.path = path;
     device.id = std::move(id);
     device.type = inquiry->peripheral_device_type;
-    device.supported_lto = rules::infer_drive_lto_from_product(device.id.vendor, device.id.product);
+    device.generation = rules::infer_drive_generation_from_product(device.id.vendor, device.id.product);
     device.designators = read_designators(*channel);
     return device;
 }
@@ -332,7 +332,7 @@ result<library_info> build_library(const discovered_device& changer,
                 const auto& discovered = drives[*found];
                 drive.path = discovered.path;
                 drive.id = discovered.id;
-                drive.supported_lto = discovered.supported_lto;
+                drive.generation = discovered.generation;
                 matched[*found] = true;
             }
         }

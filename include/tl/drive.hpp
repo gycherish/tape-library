@@ -119,8 +119,8 @@ public:
     /// Report the current position (file and block).
     result<position> get_position() const;
 
-    /// The LTO generation of the loaded medium.
-    result<lto_gen> get_lto_gen() const;
+    /// The tape family and generation of the loaded medium.
+    result<tape_generation> get_tape_generation() const;
 
     /// Whether a cartridge is loaded and ready.
     result<bool> is_tape_loaded() const;

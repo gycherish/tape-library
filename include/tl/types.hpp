@@ -11,20 +11,39 @@ namespace tl {
 /// Sentinel for an element or slot number that is unknown or unassigned.
 inline constexpr int invalid_number = -1;
 
-/// LTO generation of a drive or a medium.
-enum class lto_gen {
+/// Tape technology family of a drive or a medium.
+enum class tape_family : std::uint8_t {
     unknown,
-    lto1,
-    lto2,
-    lto3,
-    lto4,
-    lto5,
-    lto6,
-    lto7,
-    lto8,
-    lto9,
-    lto10
+    lto,
+    t10000
+    // extend with ibm_3592, etc. as support is added
 };
+
+/// A specific tape generation: its family plus a family-local ordinal (LTO
+/// 1..10; T10000 A..D as 1..4). A number of 0 means the family is known but the
+/// generation is not (e.g. inferred from a barcode that carries no generation).
+struct tape_generation {
+    tape_family family{tape_family::unknown};
+    std::uint8_t number{};
+
+    bool operator==(const tape_generation&) const = default;
+};
+
+/// Human-readable name of a generation, e.g. "LTO-8", "T10000B", "T10000"
+/// (family known but generation not) or "unknown".
+inline std::string tape_generation_name(const tape_generation& gen) {
+    switch (gen.family) {
+    case tape_family::lto:
+        return gen.number == 0 ? "LTO" : "LTO-" + std::to_string(gen.number);
+    case tape_family::t10000:
+        return gen.number == 0
+            ? "T10000"
+            : "T10000" + std::string(1, static_cast<char>('A' + gen.number - 1));
+    case tape_family::unknown:
+        break;
+    }
+    return "unknown";
+}
 
 /// Kind of changer slot.
 enum class slot_type {
@@ -52,7 +71,7 @@ struct slot_info {
 struct tape_info {
     std::string barcode; ///< volume tag; the management key
     tape_type type{tape_type::unknown};
-    lto_gen supported_lto{lto_gen::unknown};
+    tape_generation generation; ///< tape family and generation
     bool is_worm{false}; ///< write-once medium
     std::optional<std::uint64_t> capacity; ///< total bytes; nullopt until read from the drive (tape must be loaded)
     std::optional<std::uint64_t> used; ///< bytes used; only the consumer that wrote the tape knows this, the library cannot determine it; nullopt until the consumer records it
@@ -71,7 +90,7 @@ struct drive_info {
     std::filesystem::path path; ///< /dev/sg passthrough node the drive is commanded through
     scsi_id id;
     int num{invalid_number}; ///< user-facing data-transfer number in its library; invalid when standalone
-    lto_gen supported_lto{lto_gen::unknown};
+    tape_generation generation; ///< tape family and generation
     std::string tape_barcode; ///< barcode of the loaded tape; empty when no tape is loaded
 };
 
