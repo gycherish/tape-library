@@ -58,6 +58,15 @@ struct slot_info {
     std::string tape_barcode; ///< barcode of the tape in the slot; empty when the slot is empty
 };
 
+/// A tape's maximum and remaining capacity in bytes, as reported by the drive.
+/// These are approximate: coarse (megabyte) units, affected by hardware
+/// compression, and consumed by data records, filemarks and format overhead.
+/// The amount physically written is roughly total - remaining.
+struct tape_capacity {
+    std::uint64_t total{};
+    std::uint64_t remaining{};
+};
+
 /// A cartridge in the library, keyed by its barcode. Unlabelled cartridges are
 /// not represented (the scan drops them, as they cannot be managed).
 struct tape_info {
@@ -65,8 +74,8 @@ struct tape_info {
     tape_type type{tape_type::unknown};
     tape_generation generation; ///< tape family and generation
     bool is_worm{false}; ///< write-once medium
-    std::optional<std::uint64_t> capacity; ///< total bytes; nullopt until read from the drive (tape must be loaded)
-    std::optional<std::uint64_t> used; ///< bytes used; only the consumer that wrote the tape knows this, the library cannot determine it; nullopt until the consumer records it
+    std::optional<tape_capacity> capacity; ///< drive-reported total/remaining; nullopt until read from the drive (tape must be loaded)
+    std::optional<std::uint64_t> used; ///< user data bytes written, as recorded by the consumer; the library cannot derive it
 };
 
 /// INQUIRY identity of a SCSI device.

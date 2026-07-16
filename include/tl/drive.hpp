@@ -142,6 +142,11 @@ public:
     /// Errors with no_medium when no tape is loaded.
     result<access_perm> get_access_perm() const;
 
+    /// The loaded medium's total and remaining capacity, from the drive's Tape
+    /// Capacity log page (a status read, no motion). Errors with no_medium when
+    /// no tape is loaded. Values are approximate (see tape_capacity).
+    result<tape_capacity> get_capacity() const;
+
     /// Whether a cartridge is loaded and ready.
     result<bool> is_tape_loaded() const;
 

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <format>
 #include <functional>
 #include <list>
 #include <print>
@@ -51,6 +52,19 @@ const char* access_name(tl::access_perm a) {
     case tl::access_perm::unknown: return "unknown";
     }
     return "unknown";
+}
+
+std::string format_bytes(std::uint64_t bytes) {
+    constexpr const char* units[]{"B", "KiB", "MiB", "GiB", "TiB", "PiB"};
+    constexpr std::size_t count = sizeof(units) / sizeof(units[0]);
+    double value = static_cast<double>(bytes);
+    std::size_t unit = 0;
+    while (value >= 1024.0 && unit + 1 < count) {
+        value /= 1024.0;
+        ++unit;
+    }
+    return unit == 0 ? std::format("{} {}", bytes, units[unit])
+                     : std::format("{:.1f} {}", value, units[unit]);
 }
 
 // I/O record size for the read/write data commands. Written records use this
@@ -157,6 +171,10 @@ command cmd_status() {
             }
             if (auto acc = d.get_access_perm()) {
                 std::println("access:      {}", access_name(*acc));
+            }
+            if (auto cap = d.get_capacity()) {
+                std::println("capacity:    {} total, {} remaining",
+                             format_bytes(cap->total), format_bytes(cap->remaining));
             }
             if (auto bs = d.get_block_size()) {
                 if (*bs == 0) {

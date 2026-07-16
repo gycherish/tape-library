@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "rules/rules.hpp"
+#include "tl/scsi/capacity.hpp"
 #include "tl/scsi/commands.hpp"
 #include "tl/scsi/density.hpp"
 #include "tl/scsi/dispatch.hpp"
@@ -342,6 +343,33 @@ result<access_perm> drive::get_access_perm() const {
         }
     }
     return access_perm::read_only; // loaded and ready, so at least readable
+}
+
+result<tape_capacity> drive::get_capacity() const {
+    auto loaded = is_tape_loaded();
+    if (!loaded) {
+        return std::unexpected(loaded.error());
+    }
+    if (!*loaded) {
+        return std::unexpected(make_error_code(error_code::no_medium));
+    }
+
+    std::array<std::byte, 64> buf{}; // the tape capacity page is ~36 bytes
+    const auto cdb = scsi::build_log_sense(
+        scsi::log_page_tape_capacity, static_cast<std::uint16_t>(buf.size()));
+    const xfer::command cmd{.cdb = cdb,
+        .direction = xfer::data_direction::data_in,
+        .data = buf,
+        .timeout = query_timeout};
+    auto out = scsi::execute(impl_->channel, cmd);
+    if (!out) {
+        return std::unexpected(out.error());
+    }
+    const auto cap = scsi::parse_tape_capacity(std::span{buf}.first(out->transferred));
+    if (!cap) {
+        return std::unexpected(make_error_code(error_code::hardware_error));
+    }
+    return tape_capacity{.total = cap->max_bytes, .remaining = cap->remaining_bytes};
 }
 
 result<bool> drive::is_tape_loaded() const {
