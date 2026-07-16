@@ -147,6 +147,11 @@ public:
     /// no tape is loaded. Values are approximate (see tape_capacity).
     result<tape_capacity> get_capacity() const;
 
+    /// The loaded cartridge's identity from its medium auxiliary memory (serial,
+    /// manufacturer, load count), read without spooling the tape. Errors with
+    /// no_medium when no cartridge is loaded.
+    result<mam_info> get_mam() const;
+
     /// Whether a cartridge is loaded and ready.
     result<bool> is_tape_loaded() const;
 

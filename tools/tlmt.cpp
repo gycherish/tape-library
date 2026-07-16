@@ -176,6 +176,10 @@ command cmd_status() {
                 std::println("capacity:    {} total, {} remaining",
                              format_bytes(cap->total), format_bytes(cap->remaining));
             }
+            if (auto m = d.get_mam()) {
+                std::println("serial:      {} ({}, {} loads)",
+                             m->serial, m->manufacturer, m->load_count);
+            }
             if (auto bs = d.get_block_size()) {
                 if (*bs == 0) {
                     std::println("block size:  variable");

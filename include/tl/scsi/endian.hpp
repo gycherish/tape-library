@@ -41,6 +41,17 @@ inline std::uint32_t read_be24(std::span<const std::byte> raw, std::size_t offse
         | read_u8(raw, offset + 2);
 }
 
+/// Read a big-endian unsigned integer spanning the whole of `field` (the
+/// runtime length, up to 8 bytes). Unlike read_be, the width is not fixed at
+/// compile time; used for variable-width fields such as MAM attribute values.
+inline std::uint64_t read_be_uint(std::span<const std::byte> field) noexcept {
+    std::uint64_t value = 0;
+    for (const std::byte b : field) {
+        value = (value << 8) | std::to_integer<std::uint8_t>(b);
+    }
+    return value;
+}
+
 /// Decode a fixed-width ASCII field from a raw byte view, dropping trailing
 /// space and NUL padding. SCSI identification strings and volume tags are
 /// space-padded on the wire.

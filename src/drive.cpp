@@ -15,7 +15,9 @@
 #include "tl/scsi/commands.hpp"
 #include "tl/scsi/density.hpp"
 #include "tl/scsi/dispatch.hpp"
+#include "tl/scsi/endian.hpp"
 #include "tl/scsi/mode.hpp"
+#include "tl/scsi/read_attribute.hpp"
 #include "tl/scsi/read_position.hpp"
 #include "tl/xfer/channel.hpp"
 
@@ -31,6 +33,7 @@ inline constexpr std::chrono::milliseconds io_timeout = 10min;
 inline constexpr std::uint8_t mode_page_all = 0x3F;
 inline constexpr std::uint8_t mode_sense_alloc = 64;
 inline constexpr std::size_t density_alloc = 1024;
+inline constexpr std::size_t mam_alloc = 4096; // holds the device and medium attributes
 
 // LTO read/write compatibility (LTO Program): generations 1-7 read+write N and
 // N-1 and read N-2; LTO-8/9 read+write N and N-1 only; LTO-10 is N only.
@@ -370,6 +373,43 @@ result<tape_capacity> drive::get_capacity() const {
         return std::unexpected(make_error_code(error_code::hardware_error));
     }
     return tape_capacity{.total = cap->max_bytes, .remaining = cap->remaining_bytes};
+}
+
+result<mam_info> drive::get_mam() const {
+    // READ ATTRIBUTE is a medium-access command: on an empty drive it fails with
+    // NOT READY (mapped to no_medium), so no explicit medium check is needed.
+    std::array<std::byte, mam_alloc> buf{};
+    const auto cdb = scsi::build_read_attribute(0, static_cast<std::uint32_t>(buf.size()));
+    const xfer::command cmd{.cdb = cdb,
+        .direction = xfer::data_direction::data_in,
+        .data = buf,
+        .timeout = query_timeout};
+    auto out = scsi::execute(impl_->channel, cmd);
+    if (!out) {
+        return std::unexpected(out.error());
+    }
+
+    mam_info info;
+    for (const scsi::mam_attribute& attr :
+        scsi::parse_attributes(std::span{buf}.first(out->transferred))) {
+        switch (attr.id) {
+        case scsi::mam_medium_serial_number:
+            info.serial = scsi::read_ascii(attr.value);
+            break;
+        case scsi::mam_medium_manufacturer:
+            info.manufacturer = scsi::read_ascii(attr.value);
+            break;
+        case scsi::mam_medium_manufacture_date:
+            info.manufacture_date = scsi::read_ascii(attr.value);
+            break;
+        case scsi::mam_load_count:
+            info.load_count = scsi::read_be_uint(attr.value);
+            break;
+        default:
+            break;
+        }
+    }
+    return info;
 }
 
 result<bool> drive::is_tape_loaded() const {

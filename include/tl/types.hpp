@@ -78,6 +78,16 @@ struct tape_info {
     std::optional<std::uint64_t> used; ///< user data bytes written, as recorded by the consumer; the library cannot derive it
 };
 
+/// A cartridge's identity from its medium auxiliary memory (MAM / cartridge
+/// memory), read by the drive without spooling the tape. Fields are empty or
+/// zero when the cartridge does not carry that attribute.
+struct mam_info {
+    std::string serial; ///< medium serial number
+    std::string manufacturer; ///< medium manufacturer
+    std::string manufacture_date; ///< medium manufacture date (YYYYMMDD)
+    std::uint64_t load_count{}; ///< times the cartridge has been loaded into a drive
+};
+
 /// INQUIRY identity of a SCSI device.
 struct scsi_id {
     std::string vendor;
