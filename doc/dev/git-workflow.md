@@ -51,10 +51,10 @@
 示例:
 
 ```
-feat(net): add async tcp acceptor
+feat(drive): add get_capacity via LOG SENSE tape capacity page
 
-Wrap asio's async_accept as a stdexec sender so connection setup
-participates in structured concurrency.
+Read the loaded medium's total and remaining capacity from the Tape
+Capacity log page (a status read, no motion).
 
 Closes #88
 ```

@@ -6,9 +6,12 @@ PROJECT_NAME           = "@PROJECT_NAME@"
 PROJECT_NUMBER         = @PROJECT_VERSION@
 OUTPUT_DIRECTORY       = @OUTPUT_DIR@
 
-INPUT                  = @PROJECT_ROOT@/include @PROJECT_ROOT@/src
-RECURSIVE              = YES
-FILE_PATTERNS          = *.hpp *.h *.cpp *.cc *.cxx
+# Public API only: the facade headers directly under include/tl. The internal
+# layers (include/tl/scsi, include/tl/xfer) and all of src/ are implementation
+# detail and stay out of the API reference, so RECURSIVE is off.
+INPUT                  = @PROJECT_ROOT@/include/tl
+RECURSIVE              = NO
+FILE_PATTERNS          = *.hpp
 
 # Extract everything, including as-yet undocumented symbols, so the API page is
 # never empty while the project grows.

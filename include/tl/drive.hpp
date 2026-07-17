@@ -106,9 +106,9 @@ public:
     /// Seek directly to logical block `block` (absolute, fast).
     result<void> locate_to_block(std::uint64_t block);
 
-    /// Seek directly to file `filemark` (absolute). Not every drive supports
-    /// file-level locate; the implementation falls back to spacing when it does
-    /// not.
+    /// Seek directly to file `filemark` (absolute), by file-level LOCATE. Drives
+    /// that do not support locating by logical file reject it with
+    /// illegal_request; locate_to_block is the widely supported alternative.
     result<void> locate_to_filemark(std::uint64_t filemark);
 
     /// Thread the inserted cartridge and make it ready. The cartridge is placed

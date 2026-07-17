@@ -200,6 +200,57 @@ SERVICE ACTION 取值:
 
 长格式返回固定 32 字节, byte 7–8 保留置 0。响应结构见[READ POSITION 长格式数据](#read-position-长格式数据)。
 
+### REPORT DENSITY SUPPORT — 44h(10 字节, SSC)
+
+报告驱动器支持的密度及每种密度可否写入(WRTOK), 本库据此判定当前介质相对本驱动器的读写兼容性。
+
+| 字节 | 内容 |
+|------|------|
+| 0 | 操作码 = 44h |
+| 1 | bit 1 = MEDIUM TYPE, bit 0 = MEDIA |
+| 2–6 | 保留 |
+| 7–8 | ALLOCATION LENGTH(16 位) |
+| 9 | CONTROL |
+
+MEDIA = 0 报告驱动器支持的全部密度(不限于当前介质类型); 本库 byte 1 置 0。响应结构见[REPORT DENSITY SUPPORT 数据](#report-density-support-数据)。
+
+### LOG SENSE — 4Dh(10 字节, SPC)
+
+读取日志页。本库用它读 Tape Capacity 页(31h)获取介质剩余/最大容量。
+
+| 字节 | 内容 |
+|------|------|
+| 0 | 操作码 = 4Dh |
+| 1 | bit 1 = PPC, bit 0 = SP |
+| 2 | bits 7–6 = PC, bits 5–0 = PAGE CODE |
+| 3 | SUBPAGE CODE |
+| 4 | 保留 |
+| 5–6 | PARAMETER POINTER(16 位) |
+| 7–8 | ALLOCATION LENGTH(16 位) |
+| 9 | CONTROL |
+
+PC(Page Control)= 01b 取当前累计值(cumulative)。本库把 PC(40h)与 PAGE CODE 或在一起写入 byte 2(容量页 31h → 71h), PPC/SP/参数指针/子页置 0。响应结构见[Tape Capacity 日志页数据](#tape-capacity-日志页数据)。
+
+### READ ATTRIBUTE — 8Ch(16 字节, SPC)
+
+读取介质辅助内存(MAM / 卡带存储器)属性, 本库据此取卡带序列号、厂商、生产日期、装载次数, 无需走带。
+
+| 字节 | 内容 |
+|------|------|
+| 0 | 操作码 = 8Ch |
+| 1 | bits 4–0 = SERVICE ACTION |
+| 2–3 | ELEMENT ADDRESS |
+| 4 | 保留 |
+| 5 | LOGICAL VOLUME NUMBER |
+| 6 | 保留 |
+| 7 | PARTITION NUMBER |
+| 8–9 | FIRST ATTRIBUTE IDENTIFIER(16 位) |
+| 10–13 | ALLOCATION LENGTH(32 位) |
+| 14 | bit 0 = CACHE |
+| 15 | CONTROL |
+
+SERVICE ACTION = 00h 取属性值(ATTRIBUTE VALUES)。FIRST ATTRIBUTE IDENTIFIER 指定起始属性号, 设备按号升序返回自该号起的属性; 本库取 0 拉取全部再挑所需。PARTITION、ELEMENT ADDRESS、LVN、CACHE 置 0。字段偏移(SA byte 1、PARTITION byte 7、首属性 byte 8–9、分配长度 byte 10–13)以 sg3_utils(遵 T10 SPC)为准。响应结构见[MAM 属性数据](#mam-属性数据)。
+
 ### LOCATE(16) — 92h(16 字节, SSC)
 
 绝对定位到指定逻辑对象(块)或逻辑文件, 可跨分区。
@@ -418,6 +469,81 @@ MODE SENSE / MODE SELECT 携带的数据压缩页(SSC), 页头 2 字节 + 页体
 
 本库把每个描述符解析为: 类型、地址、FULL、条码(去尾部填充)、设备标识(仅数据传输元素)。卷标位置以"12 字节公共区之后"为基准计算; 描述符或页体被截断时干净停止, 不越界。
 
+### REPORT DENSITY SUPPORT 数据
+
+4 字节头 + 若干密度支持数据块:
+
+| 字节 | 字段 |
+|------|------|
+| 0–1 | AVAILABLE DENSITY SUPPORT LENGTH(其后内容字节数, 自 byte 2 起计) |
+| 2–3 | 保留 |
+| 4… | 密度支持数据块(每块 52 字节) |
+
+**密度支持数据块(52 字节)**, 本库只取两项:
+
+| 字节(块内) | 字段 |
+|------|------|
+| 0 | PRIMARY DENSITY CODE(密度代码) |
+| 2 | bit 7 = WRTOK(本驱动器可写该密度), bit 6 = DUP, bit 5 = DEFLT |
+| 其余 | 名称、位密度、容量等描述(本库不取) |
+
+本库按 52 字节步进遍历各块, 取 PRIMARY DENSITY CODE 与 WRTOK; 结合 MODE SENSE 读回的当前介质密度码, 命中且 WRTOK = 1 判可写, 命中而 WRTOK = 0 判只读, 未命中判拒绝。
+
+### Tape Capacity 日志页数据
+
+LOG SENSE 页 31h。日志页通用结构: 4 字节页头 + 若干日志参数。
+
+**页头(4 字节)**:
+
+| 字节 | 字段 |
+|------|------|
+| 0 | bits 5–0 = PAGE CODE(= 31h) |
+| 1 | SUBPAGE CODE |
+| 2–3 | PAGE LENGTH(其后参数字节数) |
+
+**日志参数(通用)**:
+
+| 字节(参数内) | 字段 |
+|------|------|
+| 0–1 | PARAMETER CODE(参数号) |
+| 2 | 参数控制字节 |
+| 3 | PARAMETER LENGTH(其后值字节数) |
+| 4… | 参数值 |
+
+Tape Capacity 页的参数(值均为 4 字节大端, 单位 **MiB = 2^20 字节**):
+
+| 参数号 | 含义 |
+|-------|------|
+| 0001h | 主分区剩余容量 |
+| 0002h | 备用分区剩余容量 |
+| 0003h | 主分区最大容量 |
+| 0004h | 备用分区最大容量 |
+
+本库取 0001h(剩余)与 0003h(最大), 值 × 2^20 得字节数。按 PARAMETER LENGTH 步进遍历参数, 越界安全停止。
+
+> 单位为 MiB(2^20)按 IBM LTO SCSI Reference 与 sg_logs 的口径; 该页各值是近似量, 受硬件压缩与格式开销影响。
+
+### MAM 属性数据
+
+READ ATTRIBUTE(SA = 00h)返回 4 字节头 + 若干属性条目:
+
+**头(4 字节)**:
+
+| 字节 | 字段 |
+|------|------|
+| 0–3 | AVAILABLE DATA(其后属性数据字节数) |
+
+**属性条目**:
+
+| 字节(条目内) | 字段 |
+|------|------|
+| 0–1 | ATTRIBUTE IDENTIFIER(属性号) |
+| 2 | bit 7 = READ-ONLY, bits 1–0 = FORMAT(0 二进制 / 1 ASCII / 2 文本) |
+| 3–4 | ATTRIBUTE LENGTH(值字节数) |
+| 5… | ATTRIBUTE VALUE |
+
+本库取的 MAM 属性号: **0400h 介质厂商、0401h 介质序列号、0406h 介质生产日期**(ASCII), **0003h 装载次数**(二进制)。按条目长度遍历: 二进制值按大端整数、ASCII 值去尾部填充。字段偏移以 sg3_utils(遵 T10 SPC)为准。
+
 ### SCSI 状态字节(SAM)
 
 | 值 | 状态 | 本库归类 |
@@ -505,9 +631,10 @@ WORM 介质沿用相同密度代码, 由条码或 MAM 属性另行区分, 不体
 
 ## 参考资料
 
-- T10 SPC-4/5(SCSI Primary Commands): INQUIRY、MODE SENSE/SELECT、PREVENT ALLOW、sense 数据、状态字节。
-- T10 SSC-3/4(SCSI Stream Commands): READ/WRITE(6)、SPACE、LOCATE、READ POSITION、WRITE FILEMARKS、LOAD UNLOAD、模式块描述符与数据压缩页。
+- T10 SPC-4/5(SCSI Primary Commands): INQUIRY、MODE SENSE/SELECT、PREVENT ALLOW、LOG SENSE、READ ATTRIBUTE(MAM 属性)、sense 数据、状态字节。
+- T10 SSC-3/4(SCSI Stream Commands): READ/WRITE(6)、SPACE、LOCATE、READ POSITION、WRITE FILEMARKS、LOAD UNLOAD、REPORT DENSITY SUPPORT、模式块描述符与数据压缩页。
 - T10 SMC-3(SCSI Media Changer Commands): READ ELEMENT STATUS、MOVE MEDIUM、INITIALIZE ELEMENT STATUS 及元素描述符/卷标/DVCID。
 - T10 SAM-5(SCSI Architecture Model): 状态字节取值。
-- IBM System Storage LTO Ultrium Tape Drive SCSI Reference(GA32-0928): LTO 密度代码、LOCATE(16) 字段、DVCID 扩展等 LTO 特定取值。
+- IBM System Storage LTO Ultrium Tape Drive SCSI Reference(GA32-0928): LTO 密度代码、LOCATE(16) 字段、DVCID 扩展、MAM 属性号、Tape Capacity 单位等 LTO 特定取值。
+- sg3_utils(Doug Gilbert, 遵 T10 的参考实现): READ ATTRIBUTE、LOG SENSE 等命令的 CDB 与响应字段偏移交叉核对。
 - T10 草案检索: <https://www.t10.org/>。

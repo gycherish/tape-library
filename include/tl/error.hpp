@@ -38,4 +38,9 @@ template <typename T> using result = std::expected<T, std::error_code>;
 
 } // namespace tl
 
+// Register tl::error_code with the std::error_code machinery. Hidden from
+// Doxygen via \cond: it is plumbing, not API surface, and the std:: partial
+// specialization confuses Doxygen's scope resolution.
+/// \cond
 template <> struct std::is_error_code_enum<tl::error_code> : std::true_type {};
+/// \endcond
