@@ -3,7 +3,7 @@
 #include <string_view>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
-#include "tl/scsi/element_status.hpp"
+#include "tl/scsi/read_element_status.hpp"
 
 namespace {
 

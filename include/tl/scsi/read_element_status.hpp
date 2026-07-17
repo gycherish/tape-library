@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "tl/scsi/designator.hpp"
+#include "tl/scsi/inquiry.hpp"
 
 namespace tl::scsi {
 

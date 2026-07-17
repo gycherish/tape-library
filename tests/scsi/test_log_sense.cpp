@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
-#include "tl/scsi/capacity.hpp"
+#include "tl/scsi/log_sense.hpp"
 
 TEST_CASE("build_log_sense encodes the CDB with cumulative page control", "[scsi][capacity]")
 {

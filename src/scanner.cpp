@@ -15,11 +15,10 @@
 #include <vector>
 
 #include "rules/rules.hpp"
-#include "tl/scsi/designator.hpp"
 #include "tl/scsi/dispatch.hpp"
-#include "tl/scsi/element_status.hpp"
 #include "tl/scsi/endian.hpp"
 #include "tl/scsi/inquiry.hpp"
+#include "tl/scsi/read_element_status.hpp"
 #include "tl/xfer/channel.hpp"
 
 namespace tl {

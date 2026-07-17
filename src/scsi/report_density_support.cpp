@@ -1,4 +1,4 @@
-#include "tl/scsi/density.hpp"
+#include "tl/scsi/report_density_support.hpp"
 
 #include <array>
 #include <cstddef>

@@ -1,4 +1,4 @@
-#include "tl/scsi/capacity.hpp"
+#include "tl/scsi/log_sense.hpp"
 
 #include <array>
 #include <cstddef>

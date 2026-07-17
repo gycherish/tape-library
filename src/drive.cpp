@@ -11,14 +11,14 @@
 #include <vector>
 
 #include "rules/rules.hpp"
-#include "tl/scsi/capacity.hpp"
 #include "tl/scsi/commands.hpp"
-#include "tl/scsi/density.hpp"
 #include "tl/scsi/dispatch.hpp"
 #include "tl/scsi/endian.hpp"
+#include "tl/scsi/log_sense.hpp"
 #include "tl/scsi/mode.hpp"
 #include "tl/scsi/read_attribute.hpp"
 #include "tl/scsi/read_position.hpp"
+#include "tl/scsi/report_density_support.hpp"
 #include "tl/xfer/channel.hpp"
 
 namespace tl {

@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
-#include "tl/scsi/density.hpp"
+#include "tl/scsi/report_density_support.hpp"
 
 TEST_CASE("build_report_density_support encodes the CDB", "[scsi][density]")
 {
