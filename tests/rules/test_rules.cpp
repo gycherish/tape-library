@@ -96,3 +96,23 @@ TEST_CASE("tape_generation_name renders LTO generations", "[rules]")
     CHECK(tl::tape_generation_name(lto(0)) == "LTO");
     CHECK(tl::tape_generation_name({}) == "unknown");
 }
+
+TEST_CASE("from_tape_generation_name parses canonical generation names", "[rules]")
+{
+    CHECK(tl::from_tape_generation_name("unknown") == tape_generation{});
+    CHECK(tl::from_tape_generation_name("LTO") == lto(0));
+    for (unsigned int number = 1; number <= 10; ++number) {
+        const auto generation = lto(static_cast<std::uint8_t>(number));
+        CHECK(tl::from_tape_generation_name(tl::tape_generation_name(generation)) == generation);
+    }
+}
+
+TEST_CASE("from_tape_generation_name rejects noncanonical names", "[rules]")
+{
+    CHECK(tl::from_tape_generation_name("") == tape_generation{});
+    CHECK(tl::from_tape_generation_name("lto-8") == tape_generation{});
+    CHECK(tl::from_tape_generation_name("LTO-0") == tape_generation{});
+    CHECK(tl::from_tape_generation_name("LTO-01") == tape_generation{});
+    CHECK(tl::from_tape_generation_name("LTO-11") == tape_generation{});
+    CHECK(tl::from_tape_generation_name("LTO-8x") == tape_generation{});
+}

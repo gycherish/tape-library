@@ -9,7 +9,7 @@ set_warnings("all", "error")
 set_allowedplats("linux")
 
 add_repositories("repo https://gitee.com/gycherish/xrepo.git")
-add_requires("catch2", "argparse")
+add_requires("catch2", "argparse", "nlohmann_json")
 
 add_rules("mode.debug", "mode.release")
 add_includedirs("include")

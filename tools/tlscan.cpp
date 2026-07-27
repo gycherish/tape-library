@@ -1,6 +1,6 @@
 // tlscan - scan tape libraries and print the discovered topology.
 //
-//   tlscan
+//   tlscan [--json]
 
 #include <cstddef>
 #include <cstdio>
@@ -10,6 +10,7 @@
 #include <system_error>
 
 #include <argparse/argparse.hpp>
+#include <nlohmann/json.hpp>
 
 #include "tl/scanner.hpp"
 #include "tl/types.hpp"
@@ -122,6 +123,7 @@ void print_library(std::size_t index, const tl::library_info& library) {
 int main(int argc, char** argv) {
     argparse::ArgumentParser program("tlscan");
     program.add_description("scan tape libraries and print their topology");
+    program.add_argument("--json").help("print topology as JSON").flag();
 
     try {
         program.parse_args(argc, argv);
@@ -134,6 +136,12 @@ int main(int argc, char** argv) {
     if (!libraries) {
         return fail(libraries.error());
     }
+
+    if (program.get<bool>("--json")) {
+        std::println("{}", nlohmann::json(*libraries).dump(2));
+        return 0;
+    }
+
     if (libraries->empty()) {
         std::println("No tape libraries found.");
         return 0;
