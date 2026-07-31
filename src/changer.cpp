@@ -22,8 +22,6 @@ using namespace std::chrono_literals;
 
 inline constexpr std::chrono::milliseconds move_timeout = 5min;
 inline constexpr std::chrono::milliseconds inventory_timeout = 10min;
-inline constexpr std::size_t element_status_buffer = 16384;
-inline constexpr std::uint16_t max_elements = 1000;
 
 bool in_range(int index, std::size_t size) noexcept {
     return index >= 0 && static_cast<std::size_t>(index) < size;
@@ -53,19 +51,15 @@ struct changer::impl {
     /// data-transfer element addresses, sorted so their index is the user-facing
     /// slot / drive number.
     result<void> read_geometry() {
-        std::vector<std::byte> buf(element_status_buffer);
-        const auto cdb = scsi::build_read_element_status(
-            scsi::element_type::all, 0, max_elements, false, false,
-            static_cast<std::uint32_t>(buf.size()));
-        const xfer::command cmd{.cdb = cdb,
-            .direction = xfer::data_direction::data_in,
-            .data = buf,
-            .timeout = inventory_timeout};
-        auto out = scsi::execute(channel, cmd);
-        if (!out) {
-            return std::unexpected(out.error());
+        // No volume tags: only the addresses matter here, and a barcode-free descriptor is a
+        // third the size. The whole report is read regardless of how large the library is --
+        // a geometry missing its tail would silently make those elements unaddressable.
+        auto elements = scsi::read_all_elements(
+            channel, scsi::element_type::all, false, false, inventory_timeout);
+        if (!elements) {
+            return std::unexpected(elements.error());
         }
-        for (const auto& element : scsi::parse_element_status(std::span{buf}.first(out->transferred))) {
+        for (const auto& element : *elements) {
             switch (element.type) {
             case scsi::element_type::transport: transport = element.address; break;
             case scsi::element_type::storage: slots.push_back(element.address); break;

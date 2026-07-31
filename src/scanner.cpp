@@ -29,8 +29,6 @@ using namespace std::chrono_literals;
 inline constexpr std::chrono::milliseconds query_timeout = 30s;
 inline constexpr std::size_t inquiry_buffer_size = 96;
 inline constexpr std::size_t vpd_buffer_size = 255;
-inline constexpr std::size_t element_status_buffer_size = 16384;
-inline constexpr std::uint16_t max_elements = 1000;
 
 struct discovered_device {
     std::filesystem::path path;
@@ -196,14 +194,8 @@ result<std::optional<discovered_device>> probe_device(const std::filesystem::pat
 
 result<std::vector<scsi::element_status>> read_elements(
     xfer::channel& channel, bool include_device_ids) {
-    std::vector<std::byte> buffer(element_status_buffer_size);
-    const auto cdb = scsi::build_read_element_status(scsi::element_type::all, 0, max_elements, true,
-        include_device_ids, static_cast<std::uint32_t>(buffer.size()));
-    auto out = execute_data_in(channel, cdb, buffer);
-    if (!out) {
-        return std::unexpected(out.error());
-    }
-    return scsi::parse_element_status(std::span{buffer}.first(out->transferred));
+    return scsi::read_all_elements(
+        channel, scsi::element_type::all, true, include_device_ids, query_timeout);
 }
 
 // A changer reports a drive's identity in the DVCID area using the same

@@ -1,12 +1,15 @@
 #include "tl/scsi/read_element_status.hpp"
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <utility>
 #include <vector>
 
+#include "tl/scsi/dispatch.hpp"
 #include "tl/scsi/endian.hpp"
 
 namespace tl::scsi {
@@ -29,8 +32,21 @@ inline constexpr std::size_t cdb_alloc_offset = 7;
 inline constexpr std::uint8_t alloc_shift_high = 16;
 inline constexpr std::uint8_t alloc_shift_mid = 8;
 
-// Element status data header (SMC): 8 bytes preceding the first page.
-inline constexpr std::size_t header_length = 8;
+// Element status data header (SMC): first element address in 0..1, number of
+// elements available in 2..3, byte count of the report available in 5..7.
+inline constexpr std::size_t header_length = element_status_header_length;
+inline constexpr std::size_t header_first_address_offset = 0;
+inline constexpr std::size_t header_element_count_offset = 2;
+inline constexpr std::size_t header_byte_count_offset = 5;
+
+// Ask for every element the device has; the allocation length, not this count,
+// is what actually bounds the transfer.
+inline constexpr std::uint16_t all_element_count = 0xFFFF;
+// Enough for a few hundred elements, so the common library needs one command.
+inline constexpr std::size_t initial_report_buffer = 16384;
+// A device asking for more than this is not believed. 64K elements at the
+// widest descriptor still fits, so no real library reaches it.
+inline constexpr std::size_t max_report_buffer = 8u * 1024 * 1024;
 
 // Element status page header (SMC): type, tag flags, descriptor length in 2..3,
 // byte count of descriptor data in 5..7, descriptors from byte 8.
@@ -84,6 +100,45 @@ std::array<std::byte, 12> build_read_element_status(element_type type,
     cdb[cdb_alloc_offset + 2] =
         std::byte{static_cast<std::uint8_t>(allocation_length & byte_mask)};
     return cdb;
+}
+
+element_status_report parse_element_status_report(std::span<const std::byte> raw) {
+    if (raw.size() < header_length) {
+        return {};
+    }
+    return element_status_report{
+        .first_address = read_be<std::uint16_t>(raw, header_first_address_offset),
+        .elements_available = read_be<std::uint16_t>(raw, header_element_count_offset),
+        .bytes_available = read_be24(raw, header_byte_count_offset),
+        .valid = true};
+}
+
+result<std::vector<element_status>> read_all_elements(xfer::channel& channel, element_type type,
+    bool voltag, bool devid, std::chrono::milliseconds timeout) {
+    std::vector<std::byte> buffer(initial_report_buffer);
+    std::size_t transferred = 0;
+    // Two passes at most: the first covers any ordinary library outright and, when it does not,
+    // its header says how much room the report really needs; the second takes the whole thing.
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        const auto cdb = build_read_element_status(type, 0, all_element_count, voltag, devid,
+            static_cast<std::uint32_t>(buffer.size()));
+        const xfer::command cmd{.cdb = cdb,
+            .direction = xfer::data_direction::data_in,
+            .data = buffer,
+            .timeout = timeout};
+        auto out = execute(channel, cmd);
+        if (!out) {
+            return std::unexpected(out.error());
+        }
+        transferred = out->transferred;
+        const auto report = parse_element_status_report(std::span{buffer}.first(transferred));
+        const std::size_t needed = header_length + report.bytes_available;
+        if (!report.valid || needed <= buffer.size()) {
+            break;
+        }
+        buffer.assign(std::min(needed, max_report_buffer), std::byte{});
+    }
+    return parse_element_status(std::span{buffer}.first(transferred));
 }
 
 std::vector<element_status> parse_element_status(std::span<const std::byte> raw) {

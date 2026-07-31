@@ -29,12 +29,14 @@ void append_ascii(std::vector<std::byte>& out, std::string_view text, std::size_
     }
 }
 
-/// Element status data header (8 bytes); the parser ignores its counts.
-void append_data_header(std::vector<std::byte>& out) {
-    append_u16(out, 0);
-    append_u16(out, 0);
+/// Element status data header (8 bytes): first element address, number of
+/// elements available, then the byte count of the report available.
+void append_data_header(std::vector<std::byte>& out, std::uint16_t first_address = 0,
+    std::uint16_t elements_available = 0, std::uint32_t bytes_available = 0) {
+    append_u16(out, first_address);
+    append_u16(out, elements_available);
     append_zeros(out, 1);
-    append_u24(out, 0);
+    append_u24(out, bytes_available);
 }
 
 void append_page_header(std::vector<std::byte>& out, tl::scsi::element_type type, bool pvoltag,
@@ -165,4 +167,28 @@ TEST_CASE("parse_element_status rejects a short buffer and stops at truncation",
     const auto elements = tl::scsi::parse_element_status(raw);
     REQUIRE(elements.size() == 1);
     CHECK(elements[0].address == 1000);
+}
+
+TEST_CASE("parse_element_status_report exposes the report's true size",
+    "[scsi][element_status]")
+{
+    CHECK_FALSE(tl::scsi::parse_element_status_report(
+        std::vector<std::byte>(4, std::byte{0x00})).valid);
+
+    // A buffer that carried one descriptor while the device has 400 elements and
+    // 20800 bytes to give. Pages come out in element-type order with the drives
+    // last, so a caller that stopped here would report a library with no drives:
+    // the header is the only thing that says the transfer came up short.
+    std::vector<std::byte> raw;
+    append_data_header(raw, 1000, 400, 20800);
+    append_page_header(raw, tl::scsi::element_type::storage, true, false, 48, 19200);
+    append_tagged_descriptor(raw, 1000, true, "E01001L8");
+
+    const auto report = tl::scsi::parse_element_status_report(raw);
+    REQUIRE(report.valid);
+    CHECK(report.first_address == 1000);
+    CHECK(report.elements_available == 400);
+    CHECK(report.bytes_available == 20800);
+    // What the next allocation length has to be to take the whole report.
+    CHECK(tl::scsi::element_status_header_length + report.bytes_available > raw.size());
 }
