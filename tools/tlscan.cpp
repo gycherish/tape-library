@@ -144,6 +144,16 @@ int main(int argc, char** argv) {
 
     if (libraries->empty()) {
         std::println("No tape libraries found.");
+#if defined(_WIN32)
+        // Worth saying, because the failure looks like absent hardware and is
+        // not. A medium changer that matches no vendor driver gets no driver at
+        // all on Windows, and with no driver there is no device to open: the
+        // only way to it is the SCSI adapter it hangs off, which does not open
+        // without elevation. The drives are unaffected, but a library is
+        // assembled around its changer, so losing the changer loses all of it.
+        std::println("If a library is attached, note that its medium changer may have no driver");
+        std::println("of its own, in which case reaching it needs this run to be elevated.");
+#endif
         return 0;
     }
 

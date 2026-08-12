@@ -32,6 +32,16 @@ struct element_status {
     bool full{}; ///< FULL bit: a medium is present
     std::string barcode; ///< primary volume tag, trimmed; empty when none or not requested
     std::optional<device_designator> device_id; ///< DVCID for a data-transfer element (its drive's identifier); nullopt otherwise
+
+    /// A data-transfer descriptor's bytes past the fields above, verbatim.
+    ///
+    /// This is where the device identifier lives when a changer supplies one in
+    /// the form the standard describes, and `device_id` is then what it means.
+    /// Kept even so, because not every changer uses that form: one writes its
+    /// drive's serial into this area behind a header that decodes as nothing,
+    /// leaving the identity plainly readable but not parseable. A caller that
+    /// knows what it is looking for can still find it here.
+    std::vector<std::byte> descriptor_tail;
 };
 
 /// Build a 12-byte CDB for READ ELEMENT STATUS over `element_count` elements

@@ -180,6 +180,15 @@ std::vector<element_status> parse_element_status(std::span<const std::byte> raw)
                 tail += volume_tag_length;
             }
 
+            if (type == element_type::data_transfer && descriptor_length > tail
+                && offset + descriptor_length <= raw.size()) {
+                // Everything past the fields understood above, kept as it came.
+                // The device identifier is in here when the changer writes one
+                // the standard way, and so is whatever it writes instead.
+                const auto rest = raw.subspan(offset + tail, descriptor_length - tail);
+                element.descriptor_tail.assign(rest.begin(), rest.end());
+            }
+
             if (type == element_type::data_transfer
                 && descriptor_length >= tail + dvcid_header_length) {
                 const std::size_t dvcid = offset + tail;
