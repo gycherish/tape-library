@@ -5,13 +5,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
 
 #include "tl/scsi/commands.hpp"
 #include "tl/scsi/dispatch.hpp"
+#include "tl/scsi/mode.hpp"
 #include "tl/scsi/read_element_status.hpp"
 #include "tl/xfer/channel.hpp"
 
@@ -22,9 +25,39 @@ using namespace std::chrono_literals;
 
 inline constexpr std::chrono::milliseconds move_timeout = 5min;
 inline constexpr std::chrono::milliseconds inventory_timeout = 10min;
+inline constexpr std::chrono::milliseconds query_timeout = 30s;
 
 bool in_range(int index, std::size_t size) noexcept {
     return index >= 0 && static_cast<std::size_t>(index) < size;
+}
+
+/// The element the changer's own numbering puts at `num`: the Element Address
+/// Assignment page states the first address of each element type, and number N
+/// of a type is the element at `first + N`.
+///
+/// Still checked against `reported`, the elements the changer listed. The page
+/// declares a range, not an inventory, and moving a medium to an address inside
+/// that range with nothing behind it is not a request worth issuing.
+std::optional<std::uint16_t> declared_address(
+    const std::vector<std::uint16_t>& reported, std::uint16_t first, int num) {
+    if (num < 0 || num > std::numeric_limits<std::uint16_t>::max() - static_cast<int>(first)) {
+        return std::nullopt;
+    }
+    const auto address = static_cast<std::uint16_t>(first + num);
+    if (std::ranges::find(reported, address) == reported.end()) {
+        return std::nullopt;
+    }
+    return address;
+}
+
+/// Position in the changer's report, for a changer that will not say how it
+/// numbers its elements: the Nth element of a type it listed is number N.
+std::optional<std::uint16_t> listed_address(
+    const std::vector<std::uint16_t>& reported, int num) {
+    if (!in_range(num, reported.size())) {
+        return std::nullopt;
+    }
+    return reported[static_cast<std::size_t>(num)];
 }
 
 } // namespace
@@ -32,10 +65,23 @@ bool in_range(int index, std::size_t size) noexcept {
 struct changer::impl {
     xfer::channel channel;
     std::uint16_t transport{}; ///< transport (arm) element address for MOVE MEDIUM
-    std::vector<std::uint16_t> slots; ///< storage element addresses, by user-facing slot number
-    std::vector<std::uint16_t> drives; ///< data-transfer element addresses, by user-facing drive number
+    std::vector<std::uint16_t> slots; ///< storage element addresses, in report order
+    std::vector<std::uint16_t> drives; ///< data-transfer element addresses, in report order
+    scsi::element_addresses addresses; ///< the changer's own numbering, when it states one
 
     explicit impl(xfer::channel ch) : channel(std::move(ch)) {}
+
+    /// The element addresses behind slot and drive numbers, or nullopt when the
+    /// changer has no such element.
+    std::optional<std::uint16_t> slot_address(int num) const {
+        return addresses.valid ? declared_address(slots, addresses.first_storage, num)
+                               : listed_address(slots, num);
+    }
+
+    std::optional<std::uint16_t> drive_address(int num) const {
+        return addresses.valid ? declared_address(drives, addresses.first_data_transfer, num)
+                               : listed_address(drives, num);
+    }
 
     result<void> control(std::span<const std::byte> cdb, std::chrono::milliseconds timeout) {
         const xfer::command cmd{
@@ -48,9 +94,15 @@ struct changer::impl {
     }
 
     /// Learn the element geometry: the transport address plus the storage and
-    /// data-transfer element addresses, sorted so their index is the user-facing
-    /// slot / drive number.
+    /// data-transfer element addresses, along with the numbering the changer
+    /// assigns them.
     result<void> read_geometry() {
+        // Where each type's addresses begin. This is the changer stating how it
+        // numbers its own elements, so it is what "drive 2" means here -- and
+        // the same page the scanner reads, so a number from a scan addresses
+        // the drive that scan described.
+        addresses = scsi::read_element_addresses(channel, query_timeout);
+
         // No volume tags: only the addresses matter here, and a barcode-free descriptor is a
         // third the size. The whole report is read regardless of how large the library is --
         // a geometry missing its tail would silently make those elements unaddressable.
@@ -67,8 +119,6 @@ struct changer::impl {
             default: break;
             }
         }
-        std::ranges::sort(slots);
-        std::ranges::sort(drives);
         return {};
     }
 
@@ -100,17 +150,21 @@ result<changer> changer::open(const std::filesystem::path& node) {
 }
 
 result<void> changer::load(int slot, int drive) {
-    if (!in_range(slot, impl_->slots.size()) || !in_range(drive, impl_->drives.size())) {
+    const auto source = impl_->slot_address(slot);
+    const auto destination = impl_->drive_address(drive);
+    if (!source || !destination) {
         return std::unexpected(make_error_code(error_code::illegal_request));
     }
-    return impl_->move(impl_->slots[slot], impl_->drives[drive]);
+    return impl_->move(*source, *destination);
 }
 
 result<void> changer::unload(int drive, int slot) {
-    if (!in_range(drive, impl_->drives.size()) || !in_range(slot, impl_->slots.size())) {
+    const auto source = impl_->drive_address(drive);
+    const auto destination = impl_->slot_address(slot);
+    if (!source || !destination) {
         return std::unexpected(make_error_code(error_code::illegal_request));
     }
-    return impl_->move(impl_->drives[drive], impl_->slots[slot]);
+    return impl_->move(*source, *destination);
 }
 
 result<void> changer::rescan() {

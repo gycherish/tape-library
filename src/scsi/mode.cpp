@@ -1,11 +1,15 @@
 #include "tl/scsi/mode.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
+#include "tl/scsi/dispatch.hpp"
 #include "tl/scsi/endian.hpp"
+#include "tl/xfer/channel.hpp"
 
 namespace tl::scsi {
 namespace {
@@ -33,6 +37,21 @@ inline constexpr std::size_t block_length_offset = 5; // within the descriptor
 inline constexpr std::uint8_t page_code_mask = 0x3F;
 inline constexpr std::size_t page_length_offset = 1;
 inline constexpr std::size_t page_header_length = 2;
+
+// Element Address Assignment page (0x1D): four (first address, count) pairs, in
+// the order medium transport, storage, import/export, data transfer, each a
+// big-endian 16-bit field, from byte 2 of the page.
+inline constexpr std::size_t element_addresses_body = 16; // the eight fields, past the header
+inline constexpr std::size_t first_transport_offset = 2; // within the page
+inline constexpr std::size_t transport_count_offset = 4;
+inline constexpr std::size_t first_storage_offset = 6;
+inline constexpr std::size_t storage_count_offset = 8;
+inline constexpr std::size_t first_import_export_offset = 10;
+inline constexpr std::size_t import_export_count_offset = 12;
+inline constexpr std::size_t first_data_transfer_offset = 14;
+inline constexpr std::size_t data_transfer_count_offset = 16;
+// Header, a block descriptor should one appear, and the page itself, rounded up.
+inline constexpr std::uint8_t element_addresses_alloc = 64;
 
 // Data compression page (0x0F): DCE (enable) in byte 2 bit 7, DDE (decompress)
 // in byte 3 bit 7; total page length 16 bytes.
@@ -91,6 +110,56 @@ std::array<std::byte, 12> build_block_length_parameters(
     params[bl + 1] = std::byte{static_cast<std::uint8_t>((block_length >> 8) & 0xFF)};
     params[bl + 2] = std::byte{static_cast<std::uint8_t>(block_length & 0xFF)};
     return params;
+}
+
+element_addresses parse_element_addresses(std::span<const std::byte> raw) noexcept {
+    if (raw.size() < header_length) {
+        return {};
+    }
+    std::size_t offset = header_length + read_u8(raw, block_descriptor_length_offset);
+    while (offset + page_header_length <= raw.size()) {
+        const std::uint8_t code = read_u8(raw, offset) & page_code_mask;
+        const std::size_t length = read_u8(raw, offset + page_length_offset);
+        if (code == mode_page_element_addresses) {
+            // A page too short for all eight fields is not usable in part: a
+            // count without its first address says nothing about numbering.
+            if (length < element_addresses_body
+                || offset + page_header_length + element_addresses_body > raw.size()) {
+                return {};
+            }
+            return element_addresses{
+                .valid = true,
+                .first_transport = read_be<std::uint16_t>(raw, offset + first_transport_offset),
+                .transport_count = read_be<std::uint16_t>(raw, offset + transport_count_offset),
+                .first_storage = read_be<std::uint16_t>(raw, offset + first_storage_offset),
+                .storage_count = read_be<std::uint16_t>(raw, offset + storage_count_offset),
+                .first_import_export =
+                    read_be<std::uint16_t>(raw, offset + first_import_export_offset),
+                .import_export_count =
+                    read_be<std::uint16_t>(raw, offset + import_export_count_offset),
+                .first_data_transfer =
+                    read_be<std::uint16_t>(raw, offset + first_data_transfer_offset),
+                .data_transfer_count =
+                    read_be<std::uint16_t>(raw, offset + data_transfer_count_offset)};
+        }
+        offset += page_header_length + length;
+    }
+    return {};
+}
+
+element_addresses read_element_addresses(
+    xfer::channel& channel, std::chrono::milliseconds timeout) {
+    std::vector<std::byte> buf(element_addresses_alloc);
+    const auto cdb = build_mode_sense(mode_page_element_addresses, element_addresses_alloc);
+    const xfer::command cmd{.cdb = cdb,
+        .direction = xfer::data_direction::data_in,
+        .data = buf,
+        .timeout = timeout};
+    auto out = execute(channel, cmd);
+    if (!out) {
+        return {};
+    }
+    return parse_element_addresses(std::span{buf}.first(out->transferred));
 }
 
 bool parse_compression_enabled(std::span<const std::byte> raw) noexcept {

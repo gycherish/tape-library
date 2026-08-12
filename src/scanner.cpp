@@ -34,6 +34,7 @@
 #include "tl/scsi/dispatch.hpp"
 #include "tl/scsi/endian.hpp"
 #include "tl/scsi/inquiry.hpp"
+#include "tl/scsi/mode.hpp"
 #include "tl/scsi/read_element_status.hpp"
 #include "tl/xfer/channel.hpp"
 
@@ -606,11 +607,27 @@ std::optional<std::size_t> find_drive_by_embedded_serial(const scsi::element_sta
     return only;
 }
 
+/// The number the changer gives an element: its distance from the first address
+/// of its type, which the Element Address Assignment page states.
+///
+/// `position` -- where the element fell in the report -- stands in when the
+/// changer does not answer for that page. It is the same number in every case
+/// seen so far, since a changer lists a type's elements from its first address
+/// upwards, but it is an inference from the order rather than something the
+/// changer said, so it is only used when there is nothing better.
+int element_number(
+    std::optional<std::uint16_t> first, std::uint16_t address, std::size_t position) {
+    if (first && address >= *first) {
+        return static_cast<int>(address - *first);
+    }
+    return static_cast<int>(position);
+}
+
 void append_slots(library_info& library, const std::vector<scsi::element_status>& elements,
-    slot_type type) {
+    slot_type type, std::optional<std::uint16_t> first) {
     for (std::size_t i = 0; i < elements.size(); ++i) {
         slot_info slot;
-        slot.num = static_cast<int>(i);
+        slot.num = element_number(first, elements[i].address, i);
         slot.type = type;
         if (elements[i].full) {
             slot.tape_barcode = elements[i].barcode;
@@ -631,6 +648,11 @@ result<library_info> build_library(const discovered_device& changer,
     if (!elements) {
         return std::unexpected(elements.error());
     }
+    const auto addresses = scsi::read_element_addresses(*channel, query_timeout);
+    // The first address of each type, or nothing when the changer will not say.
+    const auto declared = [&addresses](std::uint16_t first) {
+        return addresses.valid ? std::optional<std::uint16_t>{first} : std::nullopt;
+    };
 
     std::vector<scsi::element_status> data_transfer_elements;
     std::vector<scsi::element_status> storage_elements;
@@ -650,13 +672,6 @@ result<library_info> build_library(const discovered_device& changer,
             break;
         }
     }
-
-    const auto by_address = [](const scsi::element_status& lhs, const scsi::element_status& rhs) {
-        return lhs.address < rhs.address;
-    };
-    std::ranges::sort(data_transfer_elements, by_address);
-    std::ranges::sort(storage_elements, by_address);
-    std::ranges::sort(import_export_elements, by_address);
 
     library_info library;
     library.path = changer.path;
@@ -678,7 +693,7 @@ result<library_info> build_library(const discovered_device& changer,
     for (std::size_t i = 0; i < data_transfer_elements.size(); ++i) {
         const auto& element = data_transfer_elements[i];
         drive_info drive;
-        drive.num = static_cast<int>(i);
+        drive.num = element_number(declared(addresses.first_data_transfer), element.address, i);
         if (element.full) {
             drive.tape_barcode = element.barcode;
             add_tape(library, element.barcode);
@@ -703,8 +718,9 @@ result<library_info> build_library(const discovered_device& changer,
         library.drives.push_back(std::move(drive));
     }
 
-    append_slots(library, storage_elements, slot_type::data);
-    append_slots(library, import_export_elements, slot_type::mail);
+    append_slots(library, storage_elements, slot_type::data, declared(addresses.first_storage));
+    append_slots(
+        library, import_export_elements, slot_type::mail, declared(addresses.first_import_export));
     std::ranges::sort(library.tapes, [](const tape_info& lhs, const tape_info& rhs) {
         return lhs.barcode < rhs.barcode;
     });
