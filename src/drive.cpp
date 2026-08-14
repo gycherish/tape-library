@@ -345,7 +345,11 @@ result<access_perm> drive::get_access_perm() const {
             return ds.writable ? access_perm::read_write : access_perm::read_only;
         }
     }
-    return access_perm::read_only; // loaded and ready, so at least readable
+    // The drive did not name the density the medium reports, so it has said
+    // nothing about writing it. read_only would read as a decision, and a caller
+    // that declines to write on one would decline on every drive that reports a
+    // partial list -- which the emulated ones do.
+    return access_perm::unknown;
 }
 
 result<tape_capacity> drive::get_capacity() const {

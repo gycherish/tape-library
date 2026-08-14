@@ -139,7 +139,9 @@ public:
 
     /// Read/write access to the currently loaded medium, decided from the
     /// drive's REPORT DENSITY SUPPORT (authoritative and format-agnostic).
-    /// Errors with no_medium when no tape is loaded.
+    /// Errors with no_medium when no tape is loaded. Yields access_perm::unknown
+    /// when the drive does not name the medium's density, which is a drive that
+    /// has said nothing rather than one that has refused.
     result<access_perm> get_access_perm() const;
 
     /// The loaded medium's total and remaining capacity, from the drive's Tape
