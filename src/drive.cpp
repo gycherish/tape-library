@@ -183,8 +183,11 @@ result<read_result> drive::read(std::span<std::byte> buffer) {
     if (!out) {
         return std::unexpected(out.error());
     }
+    const std::size_t unit = fixed ? impl_->block_size : 1;
     return read_result{
-        .bytes = out->transferred, .filemark = out->sense.filemark, .end_of_medium = out->sense.eom};
+        .bytes = scsi::stream_transferred(*out, xfer::data_direction::data_in, buffer.size(), unit),
+        .filemark = out->sense.filemark,
+        .end_of_medium = out->sense.eom};
 }
 
 result<write_result> drive::write(std::span<const std::byte> data) {
@@ -201,7 +204,10 @@ result<write_result> drive::write(std::span<const std::byte> data) {
     if (!out) {
         return std::unexpected(out.error());
     }
-    return write_result{.bytes = out->transferred, .end_of_medium = out->sense.eom};
+    const std::size_t unit = fixed ? impl_->block_size : 1;
+    return write_result{
+        .bytes = scsi::stream_transferred(*out, xfer::data_direction::data_out, data.size(), unit),
+        .end_of_medium = out->sense.eom};
 }
 
 result<void> drive::write_filemarks(std::uint64_t count) {

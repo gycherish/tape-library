@@ -10,6 +10,7 @@ namespace tl::scsi {
 namespace {
 
 inline constexpr std::uint8_t response_code_mask = 0x7F;
+inline constexpr std::uint8_t valid_mask = 0x80; ///< fixed byte 0 / information descriptor body byte 0
 inline constexpr std::uint8_t response_fixed_current = 0x70;
 inline constexpr std::uint8_t response_fixed_deferred = 0x71;
 inline constexpr std::uint8_t response_descriptor_current = 0x72;
@@ -73,6 +74,7 @@ sense_data parse_fixed(std::span<const std::byte> raw, std::uint8_t response) no
     sense.ili = (flags & ili_mask) != 0;
     sense.key = static_cast<sense_key>(flags & sense_key_mask);
     sense.information = read_be<std::uint32_t>(raw, fixed_information_offset);
+    sense.information_valid = (read_u8(raw, 0) & valid_mask) != 0;
 
     if (raw.size() > fixed_asc_offset) {
         sense.asc = read_u8(raw, fixed_asc_offset);
@@ -98,6 +100,7 @@ void apply_descriptor(sense_data& sense, std::uint8_t type, std::uint8_t body_le
         const std::size_t low_offset =
             information_body_offset + (information_field_size - u32_size);
         sense.information = read_be<std::uint32_t>(body, low_offset);
+        sense.information_valid = (read_u8(body, 0) & valid_mask) != 0;
     }
 }
 

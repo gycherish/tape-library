@@ -67,6 +67,30 @@ TEST_CASE("fixed-format sense reports end-of-medium", "[scsi][sense]")
     REQUIRE(sense.valid);
     CHECK(sense.eom);
     CHECK_FALSE(sense.filemark);
+    CHECK_FALSE(sense.information_valid);
+}
+
+TEST_CASE("fixed-format sense reports whether INFORMATION is valid", "[scsi][sense]")
+{
+    // A write in the early-warning zone as a FalconStor VTL answers it: VALID set, NO SENSE, EOM,
+    // ASC/ASCQ 00/02, INFORMATION 0 -- nothing of the block was left unwritten.
+    const auto warning = sense_bytes({0xF0, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x16,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00});
+    const tl::scsi::sense_data at_warning = tl::scsi::parse_sense(warning);
+    REQUIRE(at_warning.valid);
+    CHECK(at_warning.response_code == 0x70);
+    CHECK(at_warning.eom);
+    CHECK(at_warning.information_valid);
+    CHECK(at_warning.information == 0);
+
+    // The write past the end: VOLUME OVERFLOW, VALID set, one block left unwritten.
+    const auto overflow = sense_bytes({0xF0, 0x00, 0x4D, 0x00, 0x00, 0x00, 0x01, 0x16,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00});
+    const tl::scsi::sense_data at_overflow = tl::scsi::parse_sense(overflow);
+    REQUIRE(at_overflow.valid);
+    CHECK(at_overflow.key == tl::scsi::sense_key::volume_overflow);
+    CHECK(at_overflow.information_valid);
+    CHECK(at_overflow.information == 1);
 }
 
 TEST_CASE("end-of-data is inferred from blank check and from ASC/ASCQ 00/05",
@@ -133,6 +157,12 @@ TEST_CASE("descriptor-format sense decodes the information descriptor",
     CHECK(sense.key == tl::scsi::sense_key::medium_error);
     CHECK(sense.asc == 0x11);
     CHECK(sense.information == 0x1234);
+    CHECK(sense.information_valid);
+
+    // The same descriptor with its VALID bit clear.
+    const auto unset = sense_bytes({0x72, 0x03, 0x11, 0x00, 0x00, 0x00, 0x00, 0x0C,
+        0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x12, 0x34});
+    CHECK_FALSE(tl::scsi::parse_sense(unset).information_valid);
 }
 
 TEST_CASE("malformed sense buffers are rejected", "[scsi][sense]")

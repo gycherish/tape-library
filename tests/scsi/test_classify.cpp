@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <catch2/catch_test_macros.hpp>
 #include "tl/error.hpp"
@@ -83,4 +84,77 @@ TEST_CASE("check condition with unparseable sense is a hardware error", "[scsi][
 {
     // valid == false: a fault was signalled but no sense structure was decoded.
     CHECK(tl::scsi::classify(status_check_condition, {}) == tl::error_code::hardware_error);
+}
+
+TEST_CASE("a transfer's count comes from the sense residual when it has one", "[scsi][classify]")
+{
+    using tl::scsi::command_outcome;
+    using tl::xfer::data_direction;
+    constexpr std::size_t block = 262144;
+
+    // GOOD: no sense, so the transport's own count stands.
+    CHECK(tl::scsi::stream_transferred(command_outcome{.transferred = block}, data_direction::data_out,
+              block, block)
+        == block);
+
+    // Early warning as Windows reports it: CHECK CONDITION, so the transport claims nothing moved,
+    // but the sense says VALID with no residual -- the block was written.
+    auto warning = sense_with(tl::scsi::sense_key::no_sense);
+    warning.eom = true;
+    warning.information_valid = true;
+    CHECK(tl::scsi::stream_transferred(command_outcome{.transferred = 0, .sense = warning},
+              data_direction::data_out, block, block)
+        == block);
+
+    // Fixed mode counts the residual in blocks: one of four left over.
+    auto short_write = warning;
+    short_write.information = 1;
+    CHECK(tl::scsi::stream_transferred(command_outcome{.transferred = 0, .sense = short_write},
+              data_direction::data_out, 4 * block, block)
+        == 3 * block);
+
+    // Variable mode counts it in bytes: a 3096-byte record read into a 4096-byte buffer.
+    auto short_record = sense_with(tl::scsi::sense_key::no_sense);
+    short_record.ili = true;
+    short_record.information_valid = true;
+    short_record.information = 1000;
+    CHECK(tl::scsi::stream_transferred(command_outcome{.transferred = 0, .sense = short_record},
+              data_direction::data_in, 4096, 1)
+        == 3096);
+
+    // A record longer than the buffer has a negative residual: the buffer was filled.
+    auto long_record = short_record;
+    long_record.information = static_cast<std::uint32_t>(-256);
+    CHECK(tl::scsi::stream_transferred(command_outcome{.transferred = 0, .sense = long_record},
+              data_direction::data_in, 4096, 1)
+        == 4096);
+
+    // A read that met a filemark first moved nothing: the whole request is the residual.
+    auto at_filemark = sense_with(tl::scsi::sense_key::no_sense);
+    at_filemark.filemark = true;
+    at_filemark.information_valid = true;
+    at_filemark.information = 2;
+    CHECK(tl::scsi::stream_transferred(command_outcome{.transferred = 0, .sense = at_filemark},
+              data_direction::data_in, 2 * block, block)
+        == 0);
+}
+
+TEST_CASE("without a valid residual a warned write completed and a read keeps its count",
+    "[scsi][classify]")
+{
+    using tl::scsi::command_outcome;
+    using tl::xfer::data_direction;
+    constexpr std::size_t block = 262144;
+
+    auto warning = sense_with(tl::scsi::sense_key::no_sense);
+    warning.eom = true;
+    CHECK(tl::scsi::stream_transferred(command_outcome{.transferred = 0, .sense = warning},
+              data_direction::data_out, block, block)
+        == block);
+    CHECK(tl::scsi::stream_transferred(command_outcome{.transferred = block, .sense = warning},
+              data_direction::data_out, block, block)
+        == block);
+    CHECK(tl::scsi::stream_transferred(command_outcome{.transferred = 0, .sense = warning},
+              data_direction::data_in, block, block)
+        == 0);
 }

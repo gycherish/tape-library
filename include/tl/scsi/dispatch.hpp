@@ -30,6 +30,19 @@ struct command_outcome {
     sense_data sense;
 };
 
+/// How much a READ(6) or WRITE(6) of `requested` bytes actually moved. `unit` is
+/// what the residual counts: the block size in fixed-block mode, 1 in variable.
+///
+/// A command that ends in CHECK CONDITION cannot trust the transport's count:
+/// Windows SPTI reports nothing moved, where Linux SG_IO reports the residual.
+/// SSC puts that residual in INFORMATION whenever the sense says it is VALID, so
+/// the count is taken from there. A negative residual is a record longer than
+/// the buffer, which therefore filled. Without a valid residual a write that
+/// drew a warning (early warning at end of medium) still completed, while a read
+/// keeps the transport's count.
+std::size_t stream_transferred(const command_outcome& out, xfer::data_direction direction,
+    std::size_t requested, std::size_t unit) noexcept;
+
 /// Execute one command on `channel` and fold its outcome into the library error
 /// model: transport failures pass through, a device-reported condition is
 /// classified (a real error is returned as such, informational sense is not),

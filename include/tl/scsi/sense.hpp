@@ -42,6 +42,7 @@ struct sense_data {
     bool ili{}; ///< incorrect length indicator (block length mismatch)
     bool eod{}; ///< end-of-data (blank check, or ASC/ASCQ 0x00/0x05)
     std::uint32_t information{}; ///< INFORMATION field, e.g. transfer residual
+    bool information_valid{}; ///< the VALID bit: INFORMATION holds a defined value
 };
 
 /// Parse a raw SCSI sense buffer into a structured value, accepting both the

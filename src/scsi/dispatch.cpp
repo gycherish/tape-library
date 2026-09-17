@@ -1,5 +1,6 @@
 #include "tl/scsi/dispatch.hpp"
 
+#include <cstddef>
 #include <cstdint>
 
 #include "tl/error.hpp"
@@ -79,6 +80,25 @@ error_code classify(std::uint8_t status, const sense_data& sense) noexcept {
     default:
         return error_code::success; // no other status byte denotes an error
     }
+}
+
+std::size_t stream_transferred(const command_outcome& out, xfer::data_direction direction,
+    std::size_t requested, std::size_t unit) noexcept {
+    if (!out.sense.valid) {
+        return out.transferred; // GOOD: the transport's count is the whole story
+    }
+    if (out.sense.information_valid) {
+        const auto residual = static_cast<std::int32_t>(out.sense.information);
+        if (residual <= 0) {
+            return requested;
+        }
+        const std::uint64_t left = static_cast<std::uint64_t>(residual) * unit;
+        return left >= requested ? 0 : requested - static_cast<std::size_t>(left);
+    }
+    if (out.transferred == 0 && direction == xfer::data_direction::data_out) {
+        return requested;
+    }
+    return out.transferred;
 }
 
 } // namespace tl::scsi
