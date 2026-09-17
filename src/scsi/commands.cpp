@@ -20,6 +20,7 @@ inline constexpr std::uint8_t opcode_write_filemarks = 0x10;
 inline constexpr std::uint8_t opcode_space = 0x11;
 inline constexpr std::uint8_t opcode_load_unload = 0x1B;
 inline constexpr std::uint8_t opcode_prevent_allow = 0x1E;
+inline constexpr std::uint8_t opcode_locate10 = 0x2B;
 inline constexpr std::uint8_t opcode_locate16 = 0x92;
 inline constexpr std::uint8_t opcode_move_medium = 0xA5;
 inline constexpr std::uint8_t opcode_initialize_element_status = 0x07;
@@ -28,7 +29,7 @@ inline constexpr std::uint8_t fixed_bit = 0x01; // READ(6)/WRITE(6) byte 1
 inline constexpr std::uint8_t setmark_bit = 0x02; // WRITE FILEMARKS byte 1 (WSMK)
 inline constexpr std::uint8_t load_bit = 0x01; // LOAD UNLOAD byte 4
 inline constexpr std::uint8_t prevent_bit = 0x01; // PREVENT ALLOW byte 4
-inline constexpr std::uint8_t change_partition_bit = 0x02; // LOCATE(16) byte 1 CP
+inline constexpr std::uint8_t change_partition_bit = 0x02; // LOCATE(10)/LOCATE(16) byte 1 CP
 inline constexpr std::uint8_t dest_type_shift = 3; // LOCATE(16) byte 1 DEST_TYPE
 
 std::uint8_t high24(std::uint32_t v) noexcept {
@@ -73,6 +74,17 @@ std::array<std::byte, 6> build_space(space_code code, std::int64_t count) noexce
     cdb[2] = std::byte{high24(magnitude)};
     cdb[3] = std::byte{mid24(magnitude)};
     cdb[4] = std::byte{low24(magnitude)};
+    return cdb;
+}
+
+std::array<std::byte, 10> build_locate10(std::uint32_t block, std::uint32_t partition) noexcept {
+    std::array<std::byte, 10> cdb{};
+    cdb[0] = std::byte{opcode_locate10};
+    if (partition != 0) {
+        cdb[1] = std::byte{change_partition_bit};
+    }
+    put_be(cdb, 3, block, 4);
+    cdb[8] = std::byte{static_cast<std::uint8_t>(partition & byte_mask)};
     return cdb;
 }
 

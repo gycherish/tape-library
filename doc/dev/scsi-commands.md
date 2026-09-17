@@ -251,6 +251,22 @@ PC(Page Control)= 01b 取当前累计值(cumulative)。本库把 PC(40h)与 PAGE
 
 SERVICE ACTION = 00h 取属性值(ATTRIBUTE VALUES)。FIRST ATTRIBUTE IDENTIFIER 指定起始属性号, 设备按号升序返回自该号起的属性; 本库取 0 拉取全部再挑所需。PARTITION、ELEMENT ADDRESS、LVN、CACHE 置 0。字段偏移(SA byte 1、PARTITION byte 7、首属性 byte 8–9、分配长度 byte 10–13)以 sg3_utils(遵 T10 SPC)为准。响应结构见[MAM 属性数据](#mam-属性数据)。
 
+### LOCATE(10) — 2Bh(10 字节, SSC)
+
+绝对定位到指定逻辑块, 可跨分区。只能按块定位, 块号 32 位; 但所有 SSC 驱动器都支持, 而 LOCATE(16) 会被较老的驱动器(如 DLT8000)以 illegal request 拒绝。`drive::locate_to_block` 在块号不超过 32 位时发本命令, 超出才改发 LOCATE(16)。
+
+| 字节 | 内容 |
+|------|------|
+| 0 | 操作码 = 2Bh |
+| 1 | bit 2 = BT, bit 1 = CP, bit 0 = IMMED |
+| 2 | 保留 |
+| 3–6 | LOGICAL OBJECT IDENTIFIER(块号, 4 字节, 大端) |
+| 7 | 保留 |
+| 8 | PARTITION |
+| 9 | CONTROL |
+
+CP = 1 时定位到 byte 8 的 PARTITION 指定分区; 本库仅在 partition ≠ 0 时置 CP。BT、IMMED 置 0。
+
 ### LOCATE(16) — 92h(16 字节, SSC)
 
 绝对定位到指定逻辑对象(块)或逻辑文件, 可跨分区。

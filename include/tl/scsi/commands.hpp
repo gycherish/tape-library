@@ -33,6 +33,11 @@ std::array<std::byte, 6> build_rewind() noexcept;
 /// (negative). The count is a 24-bit two's-complement field.
 std::array<std::byte, 6> build_space(space_code code, std::int64_t count) noexcept;
 
+/// LOCATE(10): seek to logical block `block`, optionally within `partition`.
+/// Blocks only, with a 32-bit address -- but every SSC drive has it, where
+/// LOCATE(16) is refused by older ones (DLT8000 and its generation).
+std::array<std::byte, 10> build_locate10(std::uint32_t block, std::uint32_t partition = 0) noexcept;
+
 /// LOCATE(16): seek to `identifier` interpreted per `target` (block or file),
 /// optionally within `partition`. The DEST_TYPE bit layout is confirmed against
 /// a real drive in the device-layer tests.

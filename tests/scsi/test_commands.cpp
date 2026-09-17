@@ -29,6 +29,24 @@ TEST_CASE("SPACE encodes code and a signed 24-bit count", "[scsi][commands]")
     CHECK(tl::scsi::build_space(space_code::end_of_data, 0)[1] == std::byte{0x03});
 }
 
+TEST_CASE("LOCATE(10) encodes a 32-bit block and partition", "[scsi][commands]")
+{
+    const auto to_block = tl::scsi::build_locate10(0x01020304);
+    CHECK(to_block.size() == 10);
+    CHECK(to_block[0] == std::byte{0x2B});
+    CHECK(to_block[1] == std::byte{0x00}); // no change partition
+    CHECK(to_block[3] == std::byte{0x01}); // block address, big-endian
+    CHECK(to_block[4] == std::byte{0x02});
+    CHECK(to_block[5] == std::byte{0x03});
+    CHECK(to_block[6] == std::byte{0x04});
+    CHECK(to_block[8] == std::byte{0x00});
+
+    const auto in_partition = tl::scsi::build_locate10(7, 1);
+    CHECK(in_partition[1] == std::byte{0x02}); // CP
+    CHECK(in_partition[6] == std::byte{0x07});
+    CHECK(in_partition[8] == std::byte{0x01}); // partition 1
+}
+
 TEST_CASE("LOCATE(16) encodes target, partition and identifier", "[scsi][commands]")
 {
     const auto to_block = tl::scsi::build_locate(locate_target::block, 100);

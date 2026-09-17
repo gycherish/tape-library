@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <span>
 #include <utility>
@@ -239,6 +240,12 @@ result<void> drive::space_to_eod() {
 }
 
 result<void> drive::locate_to_block(std::uint64_t block) {
+    // LOCATE(10) wherever the address fits: older drives refuse LOCATE(16) as an illegal request,
+    // and no drive takes 2^32 blocks at the block sizes a tape is written with.
+    if (block <= std::numeric_limits<std::uint32_t>::max()) {
+        const auto cdb = scsi::build_locate10(static_cast<std::uint32_t>(block));
+        return impl_->control(cdb, io_timeout);
+    }
     const auto cdb = scsi::build_locate(scsi::locate_target::block, block);
     return impl_->control(cdb, io_timeout);
 }

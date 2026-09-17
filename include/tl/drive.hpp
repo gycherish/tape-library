@@ -103,7 +103,8 @@ public:
     /// Move forward to end-of-data, the append point past the last written record.
     result<void> space_to_eod();
 
-    /// Seek directly to logical block `block` (absolute, fast).
+    /// Seek directly to logical block `block` (absolute, fast). Sent as LOCATE(10)
+    /// whenever the block fits in 32 bits, which older drives also take.
     result<void> locate_to_block(std::uint64_t block);
 
     /// Seek directly to file `filemark` (absolute), by file-level LOCATE. Drives
